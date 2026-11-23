@@ -196,7 +196,7 @@ type UserStatusRequest struct {
 //	@Success	200		{object}	UserDTO
 //	@Router		/admin/users/{id}/status [post]
 func (h *PlatformHandler) SetUserStatus(c *gin.Context) {
-	id, ok := paramUUID(c, "id")
+	id, ok := paramID(c)
 	var req UserStatusRequest
 	if !ok || !bind(c, &req) {
 		return

@@ -21,11 +21,16 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/redis/go-redis/v9"
+
 	"github.com/will-ferr/Freela-Eventos/backend/config"
 	"github.com/will-ferr/Freela-Eventos/backend/internal/application/health"
+	"github.com/will-ferr/Freela-Eventos/backend/internal/application/identity"
 	"github.com/will-ferr/Freela-Eventos/backend/internal/bootstrap"
 	"github.com/will-ferr/Freela-Eventos/backend/internal/infrastructure/logger"
+	"github.com/will-ferr/Freela-Eventos/backend/internal/infrastructure/mail"
 	"github.com/will-ferr/Freela-Eventos/backend/internal/infrastructure/persistence/postgres"
+	"github.com/will-ferr/Freela-Eventos/backend/internal/infrastructure/ratelimit"
 	"github.com/will-ferr/Freela-Eventos/backend/internal/infrastructure/telemetry"
 	httpapi "github.com/will-ferr/Freela-Eventos/backend/internal/interfaces/http"
 	"github.com/will-ferr/Freela-Eventos/backend/internal/interfaces/http/middleware"
@@ -87,14 +92,28 @@ func run() error {
 	metrics := telemetry.NewMetrics(map[string]string{"version": version, "commit": commit})
 	metrics.RegisterDB(sqlDB, cfg.DB.Name)
 
-	limiter := middleware.NewIPRateLimiter(cfg.RateLimit.RPS, cfg.RateLimit.Burst)
-	go limiter.Run(ctx)
-	// Login/cadastro: 10 tentativas por minuto por IP (rajada de 5).
-	authLimiter := middleware.NewIPRateLimiter(10.0/60, 5)
-	go authLimiter.Run(ctx)
+	limiter, authLimiter, closeLimiters, err := buildLimiters(ctx, cfg, log)
+	if err != nil {
+		return err
+	}
+	defer closeLimiters()
 
-	app := bootstrap.Build(db, log, bootstrap.Options{JWTSecret: cfg.Auth.JWTSecret, AccessTTL: cfg.Auth.AccessTTL,
-		RefreshTTL: cfg.Auth.RefreshTTL, CookieSecure: cfg.Auth.CookieSecure})
+	var mailer identity.Mailer // nil = só log (desenvolvimento sem SMTP)
+	if cfg.Mail.Host != "" {
+		if mailer, err = bootstrap.SMTPMailer(mail.Config{Host: cfg.Mail.Host, Port: cfg.Mail.Port,
+			Username: cfg.Mail.Username, Password: cfg.Mail.Password, From: cfg.Mail.From, TLS: cfg.Mail.TLS}); err != nil {
+			return err
+		}
+	} else {
+		log.Warn("SMTP_HOST vazio: e-mails de verificação e de senha não serão enviados")
+	}
+
+	app, err := bootstrap.Build(db, log, bootstrap.Options{JWTSecret: cfg.Auth.JWTSecret, AccessTTL: cfg.Auth.AccessTTL,
+		RefreshTTL: cfg.Auth.RefreshTTL, CookieSecure: cfg.Auth.CookieSecure, DataKey: cfg.Auth.DataKey,
+		AppURL: cfg.PublicURL, UploadDir: cfg.Storage.UploadDir, Mailer: mailer})
+	if err != nil {
+		return err
+	}
 	if err := app.EnsureAdmin(ctx, log, cfg.Auth.AdminEmail, cfg.Auth.AdminName, cfg.Auth.AdminPassword); err != nil {
 		return fmt.Errorf("criando administrador inicial: %w", err)
 	}
@@ -122,6 +141,8 @@ func run() error {
 		IdleTimeout:       cfg.HTTP.IdleTimeout,
 		MaxHeaderBytes:    1 << 20,
 	}
+	// Streams SSE ficam abertos: fechar o hub encerra-os para o Shutdown não esperar.
+	srv.RegisterOnShutdown(app.Hub.Close)
 
 	errCh := make(chan error, 1)
 	go func() {
@@ -156,6 +177,34 @@ func run() error {
 	return nil
 }
 
+// buildLimiters usa Redis quando REDIS_URL está definido (várias réplicas da API)
+// e memória caso contrário.
+func buildLimiters(ctx context.Context, cfg *config.Config, log *slog.Logger) (middleware.Limiter, middleware.Limiter, func(), error) {
+	perMinute := cfg.Auth.LoginPerMinute
+	if cfg.Redis.URL == "" {
+		general := middleware.NewIPRateLimiter(cfg.RateLimit.RPS, cfg.RateLimit.Burst)
+		go general.Run(ctx)
+		auth := middleware.NewIPRateLimiter(float64(perMinute)/60, max(perMinute/2, 1))
+		go auth.Run(ctx)
+		return general, auth, func() {}, nil
+	}
+	opt, err := redis.ParseURL(cfg.Redis.URL)
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("REDIS_URL inválida: %w", err)
+	}
+	client := redis.NewClient(opt)
+	pingCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	if err := client.Ping(pingCtx).Err(); err != nil {
+		log.Warn("Redis indisponível no boot; o rate limit libera até ele voltar", slog.Any("error", err))
+	}
+	window := 10 * time.Second
+	general := ratelimit.NewRedis(client, "api", int64(cfg.RateLimit.RPS*window.Seconds())+int64(cfg.RateLimit.Burst), window, log)
+	auth := ratelimit.NewRedis(client, "auth", int64(perMinute), time.Minute, log)
+	log.Info("rate limit compartilhado via Redis")
+	return general, auth, func() { _ = client.Close() }, nil
+}
+
 // runHealthcheck existe porque a imagem final (distroless) não tem curl/wget.
 func runHealthcheck() int {
 	port := os.Getenv("HTTP_PORT")
@@ -163,7 +212,12 @@ func runHealthcheck() int {
 		port = "8080"
 	}
 	client := http.Client{Timeout: 3 * time.Second}
-	resp, err := client.Get("http://127.0.0.1:" + port + httpapi.APIPrefix + "/health/live")
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet,
+		"http://127.0.0.1:"+port+httpapi.APIPrefix+"/health/live", nil)
+	if err != nil {
+		return 1
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		return 1
 	}

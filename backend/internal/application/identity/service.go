@@ -3,6 +3,7 @@ package identity
 
 import (
 	"context"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -26,8 +27,10 @@ type RefreshTokens interface {
 	Hash(raw string) string
 }
 
+// Issuer emite o access token; o ator carrega papel, e-mail verificado e se a
+// sessão foi aberta com segundo fator.
 type Issuer interface {
-	Issue(userID uuid.UUID, role string, now time.Time) (string, error)
+	Issue(a shared.Actor, now time.Time) (string, error)
 	AccessTTL() time.Duration
 }
 
@@ -36,10 +39,18 @@ type Deps struct {
 	Users      domain.UserRepository
 	Profiles   domain.ProfileRepository
 	Tokens     domain.TokenRepository
+	UserTokens domain.UserTokenRepository
 	Hasher     Hasher
 	Issuer     Issuer
 	RefreshGen RefreshTokens
 	Audit      notify.Auditor
+	Mailer     Mailer
+	TOTP       TOTP
+	Box        SecretBox
+	Photos     AvatarStore
+	Log        *slog.Logger
+	AppURL     string // base dos links enviados por e-mail (ex.: https://app.workevent.com.br)
+	SyncMail   bool   // testes: envia e-mail na própria requisição
 	RefreshTTL time.Duration
 	Now        shared.Clock
 }
@@ -91,6 +102,7 @@ func (s *Service) Register(ctx context.Context, in RegisterInput, userAgent stri
 		Phone: text.Ptr(in.Phone), Role: role, Status: domain.StatusActive, LastLoginAt: &now}
 
 	var sess *Session
+	var verifyRaw string
 	err = s.Tx.WithinTx(ctx, func(ctx context.Context) error {
 		if err := s.Users.Create(ctx, u); err != nil {
 			return err
@@ -102,13 +114,27 @@ func (s *Service) Register(ctx context.Context, in RegisterInput, userAgent stri
 		} else if err := s.Profiles.CreateContractor(ctx, &domain.ContractorProfile{UserID: u.ID}); err != nil {
 			return err
 		}
-		sess, err = s.newSession(ctx, u, uuid.New(), userAgent)
+		if verifyRaw, err = s.issueToken(ctx, u.ID, domain.PurposeEmailVerify, verifyTTL); err != nil {
+			return err
+		}
+		sess, err = s.newSession(ctx, u, uuid.New(), userAgent, false)
 		return err
 	})
-	return sess, err
+	if err != nil {
+		return nil, err
+	}
+	s.sendVerification(ctx, u, verifyRaw) // depois do commit
+	return sess, nil
 }
 
-func (s *Service) Login(ctx context.Context, email, password, userAgent string) (*Session, error) {
+// LoginResult traz a sessão ou, se a conta usa verificação em duas etapas, o
+// desafio a ser trocado por uma sessão em CompleteMFA.
+type LoginResult struct {
+	Session      *Session
+	MFAChallenge string
+}
+
+func (s *Service) Login(ctx context.Context, email, password, userAgent string) (*LoginResult, error) {
 	u, err := s.Users.ByEmail(ctx, domain.NormalizeEmail(email))
 	if err != nil {
 		s.Hasher.CompareDummy(password) // mesmo custo de tempo para e-mail inexistente
@@ -120,6 +146,13 @@ func (s *Service) Login(ctx context.Context, email, password, userAgent string) 
 	if u.Status != domain.StatusActive {
 		return nil, domain.ErrUserSuspended
 	}
+	if u.MFAEnabled() {
+		challenge, err := s.issueToken(ctx, u.ID, domain.PurposeMFALogin, mfaChallengeTTL)
+		if err != nil {
+			return nil, err
+		}
+		return &LoginResult{MFAChallenge: challenge}, nil
+	}
 	now := s.Now()
 	u.LastLoginAt = &now
 	var sess *Session
@@ -127,10 +160,13 @@ func (s *Service) Login(ctx context.Context, email, password, userAgent string) 
 		if err := s.Users.Update(ctx, u); err != nil {
 			return err
 		}
-		sess, err = s.newSession(ctx, u, uuid.New(), userAgent)
+		sess, err = s.newSession(ctx, u, uuid.New(), userAgent, false)
 		return err
 	})
-	return sess, err
+	if err != nil {
+		return nil, err
+	}
+	return &LoginResult{Session: sess}, nil
 }
 
 // Refresh troca o refresh token por um novo (rotação). Reapresentar um token já
@@ -165,7 +201,7 @@ func (s *Service) Refresh(ctx context.Context, raw, userAgent string) (*Session,
 		if err != nil || u.Status != domain.StatusActive {
 			return domain.ErrSessionInvalid
 		}
-		sess, err = s.newSession(ctx, u, t.FamilyID, userAgent)
+		sess, err = s.newSession(ctx, u, t.FamilyID, userAgent, t.MFA)
 		if err != nil {
 			return err
 		}
@@ -194,9 +230,9 @@ func (s *Service) Logout(ctx context.Context, raw string) error {
 	})
 }
 
-func (s *Service) newSession(ctx context.Context, u *domain.User, family uuid.UUID, ua string) (*Session, error) {
+func (s *Service) newSession(ctx context.Context, u *domain.User, family uuid.UUID, ua string, mfa bool) (*Session, error) {
 	now := s.Now()
-	access, err := s.Issuer.Issue(u.ID, string(u.Role), now)
+	access, err := s.Issuer.Issue(shared.Actor{UserID: u.ID, Role: string(u.Role), EmailVerified: u.EmailVerified(), MFA: mfa}, now)
 	if err != nil {
 		return nil, err
 	}
@@ -208,7 +244,7 @@ func (s *Service) newSession(ctx context.Context, u *domain.User, family uuid.UU
 		ua = ua[:300]
 	}
 	t := &domain.RefreshToken{ID: uuid.New(), UserID: u.ID, FamilyID: family, TokenHash: hash,
-		ExpiresAt: now.Add(s.RefreshTTL), UserAgent: text.Ptr(ua)}
+		ExpiresAt: now.Add(s.RefreshTTL), UserAgent: text.Ptr(ua), MFA: mfa}
 	if err := s.Tokens.Create(ctx, t); err != nil {
 		return nil, err
 	}
@@ -219,9 +255,10 @@ func (s *Service) newSession(ctx context.Context, u *domain.User, family uuid.UU
 // ---------- conta e perfis ----------
 
 type Me struct {
-	User       domain.User
-	Freelancer *domain.FreelancerProfile
-	Contractor *domain.ContractorProfile
+	User              domain.User
+	Freelancer        *domain.FreelancerProfile
+	Contractor        *domain.ContractorProfile
+	RecoveryCodesLeft int64
 }
 
 func (s *Service) Me(ctx context.Context, actor shared.Actor) (*Me, error) {
@@ -230,6 +267,11 @@ func (s *Service) Me(ctx context.Context, actor shared.Actor) (*Me, error) {
 		return nil, err
 	}
 	me := &Me{User: *u}
+	if u.MFAEnabled() {
+		if me.RecoveryCodesLeft, err = s.UserTokens.CountValid(ctx, u.ID, domain.PurposeMFARecovery, s.Now()); err != nil {
+			return nil, err
+		}
+	}
 	switch u.Role {
 	case domain.RoleFreelancer:
 		me.Freelancer, err = s.Profiles.Freelancer(ctx, u.ID)
@@ -261,7 +303,7 @@ func (s *Service) UpdateAccount(ctx context.Context, actor shared.Actor, in Acco
 	if doc != "" && len(doc) != 11 && len(doc) != 14 {
 		return nil, shared.NewValidation("VALIDATION_ERROR", "Dados inválidos.", shared.FieldError{Field: "document", Message: "CPF (11) ou CNPJ (14 dígitos)"})
 	}
-	if in.PhotoURL != "" && !strings.HasPrefix(in.PhotoURL, "https://") {
+	if in.PhotoURL != "" && !strings.HasPrefix(in.PhotoURL, "https://") && (s.Photos == nil || !s.Photos.Owns(in.PhotoURL)) {
 		return nil, shared.NewValidation("VALIDATION_ERROR", "Dados inválidos.", shared.FieldError{Field: "photo_url", Message: "use um link https://"})
 	}
 	state := strings.ToUpper(in.State)
@@ -368,6 +410,7 @@ func (s *Service) EnsureAdmin(ctx context.Context, email, name, password string)
 	if err != nil {
 		return false, err
 	}
+	now := s.Now()
 	return true, s.Users.Create(ctx, &domain.User{ID: uuid.New(), Email: email, PasswordHash: hash, Name: name,
-		Role: domain.RoleAdmin, Status: domain.StatusActive})
+		Role: domain.RoleAdmin, Status: domain.StatusActive, EmailVerifiedAt: &now})
 }

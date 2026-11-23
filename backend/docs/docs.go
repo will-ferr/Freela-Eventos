@@ -279,8 +279,34 @@ const docTemplate = `{
                 ]
             }
         },
+        "/auth/forgot-password": {
+            "post": {
+                "description": "Responde 204 sempre, exista ou não a conta (não revela e-mails cadastrados).",
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Pede o link de redefinição de senha",
+                "parameters": [
+                    {
+                        "description": "e-mail",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/handler.ForgotPasswordRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    }
+                }
+            }
+        },
         "/auth/login": {
             "post": {
+                "description": "Com verificação em duas etapas ativa, devolve MFAChallengeDTO; complete em /auth/mfa.",
                 "consumes": [
                     "application/json"
                 ],
@@ -327,6 +353,39 @@ const docTemplate = `{
                 "responses": {
                     "204": {
                         "description": "No Content"
+                    }
+                }
+            }
+        },
+        "/auth/mfa": {
+            "post": {
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Segunda etapa do login (código do app ou de recuperação)",
+                "parameters": [
+                    {
+                        "description": "desafio e código",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/handler.MFALoginRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/handler.SessionDTO"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorBody"
+                        }
                     }
                 }
             }
@@ -381,8 +440,8 @@ const docTemplate = `{
                     }
                 ],
                 "responses": {
-                    "200": {
-                        "description": "OK",
+                    "201": {
+                        "description": "Created",
                         "schema": {
                             "$ref": "#/definitions/handler.SessionDTO"
                         }
@@ -392,6 +451,66 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/response.ErrorBody"
                         }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorBody"
+                        }
+                    }
+                }
+            }
+        },
+        "/auth/reset-password": {
+            "post": {
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Define nova senha com o token do e-mail (encerra todas as sessões)",
+                "parameters": [
+                    {
+                        "description": "token e nova senha",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/handler.ResetPasswordRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorBody"
+                        }
+                    }
+                }
+            }
+        },
+        "/auth/verify-email": {
+            "post": {
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Confirma o e-mail pelo token do link",
+                "parameters": [
+                    {
+                        "description": "token do e-mail",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/handler.TokenRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
                     },
                     "422": {
                         "description": "Unprocessable Entity",
@@ -1143,6 +1262,138 @@ const docTemplate = `{
                 ]
             }
         },
+        "/me/mfa/disable": {
+            "post": {
+                "tags": [
+                    "conta"
+                ],
+                "summary": "Desativa a verificação em duas etapas",
+                "parameters": [
+                    {
+                        "description": "senha e código",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/handler.DisableMFARequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/me/mfa/enable": {
+            "post": {
+                "description": "Confirma o primeiro código, devolve 10 códigos de recuperação (exibidos uma única vez) e uma nova sessão; as demais sessões são encerradas.",
+                "tags": [
+                    "conta"
+                ],
+                "summary": "Ativa a verificação em duas etapas",
+                "parameters": [
+                    {
+                        "description": "código do app",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/handler.CodeRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/handler.MFAEnabledDTO"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/me/mfa/recovery-codes": {
+            "post": {
+                "tags": [
+                    "conta"
+                ],
+                "summary": "Gera novos códigos de recuperação (os antigos deixam de valer)",
+                "parameters": [
+                    {
+                        "description": "código do app",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/handler.CodeRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/me/mfa/setup": {
+            "post": {
+                "tags": [
+                    "conta"
+                ],
+                "summary": "Gera o segredo TOTP (QR code) — ainda não ativa",
+                "parameters": [
+                    {
+                        "description": "senha atual",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/handler.ConfirmPasswordRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/handler.MFASetupDTO"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ]
+            }
+        },
         "/me/password": {
             "post": {
                 "consumes": [
@@ -1189,6 +1440,64 @@ const docTemplate = `{
                             "items": {
                                 "$ref": "#/definitions/handler.PendingReviewDTO"
                             }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/me/photo": {
+            "put": {
+                "consumes": [
+                    "multipart/form-data"
+                ],
+                "tags": [
+                    "conta"
+                ],
+                "summary": "Envia a foto de perfil (freelancer)",
+                "parameters": [
+                    {
+                        "type": "file",
+                        "description": "JPG, PNG ou WebP até 5 MB",
+                        "name": "photo",
+                        "in": "formData",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/handler.MeDTO"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorBody"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ]
+            },
+            "delete": {
+                "tags": [
+                    "conta"
+                ],
+                "summary": "Remove a foto de perfil",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/handler.MeDTO"
                         }
                     }
                 },
@@ -1252,6 +1561,24 @@ const docTemplate = `{
                 ]
             }
         },
+        "/me/verify-email/resend": {
+            "post": {
+                "tags": [
+                    "conta"
+                ],
+                "summary": "Reenvia o e-mail de confirmação (1 por minuto)",
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ]
+            }
+        },
         "/notifications": {
             "get": {
                 "tags": [
@@ -1301,6 +1628,56 @@ const docTemplate = `{
                 "responses": {
                     "204": {
                         "description": "No Content"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/notifications/stream": {
+            "get": {
+                "description": "Eventos: \"ready\" (com unread), \"notification\" (NotificationDTO + unread). Comentários a cada 25 s mantêm a conexão viva.",
+                "produces": [
+                    "text/event-stream"
+                ],
+                "tags": [
+                    "notificações"
+                ],
+                "summary": "Stream de notificações (text/event-stream)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ticket de /notifications/stream-ticket",
+                        "name": "ticket",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/notifications/stream-ticket": {
+            "post": {
+                "tags": [
+                    "notificações"
+                ],
+                "summary": "Ticket de 1 minuto para abrir o stream de notificações",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
                     }
                 },
                 "security": [
@@ -2231,6 +2608,18 @@ const docTemplate = `{
                 }
             }
         },
+        "handler.CodeRequest": {
+            "type": "object",
+            "required": [
+                "code"
+            ],
+            "properties": {
+                "code": {
+                    "type": "string",
+                    "maxLength": 20
+                }
+            }
+        },
         "handler.ConfirmAttendanceRequest": {
             "type": "object",
             "required": [
@@ -2254,6 +2643,18 @@ const docTemplate = `{
                         "late",
                         "absent"
                     ]
+                }
+            }
+        },
+        "handler.ConfirmPasswordRequest": {
+            "type": "object",
+            "required": [
+                "password"
+            ],
+            "properties": {
+                "password": {
+                    "type": "string",
+                    "maxLength": 72
                 }
             }
         },
@@ -2286,6 +2687,23 @@ const docTemplate = `{
                 "note": {
                     "type": "string",
                     "maxLength": 500
+                }
+            }
+        },
+        "handler.DisableMFARequest": {
+            "type": "object",
+            "required": [
+                "code",
+                "password"
+            ],
+            "properties": {
+                "code": {
+                    "type": "string",
+                    "maxLength": 20
+                },
+                "password": {
+                    "type": "string",
+                    "maxLength": 72
                 }
             }
         },
@@ -2515,6 +2933,18 @@ const docTemplate = `{
                 }
             }
         },
+        "handler.ForgotPasswordRequest": {
+            "type": "object",
+            "required": [
+                "email"
+            ],
+            "properties": {
+                "email": {
+                    "type": "string",
+                    "maxLength": 254
+                }
+            }
+        },
         "handler.FreelancerDTO": {
             "type": "object",
             "properties": {
@@ -2604,6 +3034,59 @@ const docTemplate = `{
                 }
             }
         },
+        "handler.MFAEnabledDTO": {
+            "type": "object",
+            "properties": {
+                "access_token": {
+                    "type": "string"
+                },
+                "expires_in": {
+                    "type": "integer",
+                    "example": 900
+                },
+                "recovery_codes": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "token_type": {
+                    "type": "string",
+                    "example": "Bearer"
+                },
+                "user": {
+                    "$ref": "#/definitions/handler.UserDTO"
+                }
+            }
+        },
+        "handler.MFALoginRequest": {
+            "type": "object",
+            "required": [
+                "code",
+                "mfa_token"
+            ],
+            "properties": {
+                "code": {
+                    "type": "string",
+                    "maxLength": 20
+                },
+                "mfa_token": {
+                    "type": "string",
+                    "maxLength": 200
+                }
+            }
+        },
+        "handler.MFASetupDTO": {
+            "type": "object",
+            "properties": {
+                "otpauth_uri": {
+                    "type": "string"
+                },
+                "secret": {
+                    "type": "string"
+                }
+            }
+        },
         "handler.MeDTO": {
             "type": "object",
             "properties": {
@@ -2612,6 +3095,9 @@ const docTemplate = `{
                 },
                 "freelancer": {
                     "$ref": "#/definitions/handler.FreelancerDTO"
+                },
+                "recovery_codes_left": {
+                    "type": "integer"
                 },
                 "user": {
                     "$ref": "#/definitions/handler.UserDTO"
@@ -3202,6 +3688,24 @@ const docTemplate = `{
                 }
             }
         },
+        "handler.ResetPasswordRequest": {
+            "type": "object",
+            "required": [
+                "password",
+                "token"
+            ],
+            "properties": {
+                "password": {
+                    "type": "string",
+                    "maxLength": 72,
+                    "minLength": 8
+                },
+                "token": {
+                    "type": "string",
+                    "maxLength": 200
+                }
+            }
+        },
         "handler.ReviewDTO": {
             "type": "object",
             "properties": {
@@ -3361,6 +3865,18 @@ const docTemplate = `{
                 }
             }
         },
+        "handler.TokenRequest": {
+            "type": "object",
+            "required": [
+                "token"
+            ],
+            "properties": {
+                "token": {
+                    "type": "string",
+                    "maxLength": 200
+                }
+            }
+        },
         "handler.UserDTO": {
             "type": "object",
             "properties": {
@@ -3370,11 +3886,17 @@ const docTemplate = `{
                 "email": {
                     "type": "string"
                 },
+                "email_verified": {
+                    "type": "boolean"
+                },
                 "id": {
                     "type": "string"
                 },
                 "last_login_at": {
                     "type": "string"
+                },
+                "mfa_enabled": {
+                    "type": "boolean"
                 },
                 "name": {
                     "type": "string"

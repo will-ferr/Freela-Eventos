@@ -85,7 +85,7 @@ func (h *CatalogHandler) CreateCategory(c *gin.Context) {
 //	@Success	200		{object}	CategoryDTO
 //	@Router		/admin/categories/{id} [put]
 func (h *CatalogHandler) UpdateCategory(c *gin.Context) {
-	id, ok := paramUUID(c, "id")
+	id, ok := paramID(c)
 	var req CategoryRequest
 	if !ok || !bind(c, &req) {
 		return
@@ -241,7 +241,7 @@ func (h *CatalogHandler) AddExperience(c *gin.Context) {
 //	@Success	204
 //	@Router		/me/experiences/{id} [delete]
 func (h *CatalogHandler) DeleteExperience(c *gin.Context) {
-	id, ok := paramUUID(c, "id")
+	id, ok := paramID(c)
 	if !ok {
 		return
 	}
@@ -295,7 +295,7 @@ type FreelancerPublicDTO struct {
 //	@Success		200	{object}	FreelancerPublicDTO
 //	@Router			/freelancers/{id} [get]
 func (h *CatalogHandler) FreelancerProfile(c *gin.Context) {
-	id, ok := paramUUID(c, "id")
+	id, ok := paramID(c)
 	if !ok {
 		return
 	}
@@ -403,7 +403,7 @@ func (h *CatalogHandler) CreateEstablishment(c *gin.Context) {
 //	@Success	200	{object}	EstablishmentDTO
 //	@Router		/establishments/{id} [get]
 func (h *CatalogHandler) GetEstablishment(c *gin.Context) {
-	id, ok := paramUUID(c, "id")
+	id, ok := paramID(c)
 	if !ok {
 		return
 	}
@@ -425,7 +425,7 @@ func (h *CatalogHandler) GetEstablishment(c *gin.Context) {
 //	@Success	200		{object}	EstablishmentDTO
 //	@Router		/establishments/{id} [put]
 func (h *CatalogHandler) UpdateEstablishment(c *gin.Context) {
-	id, ok := paramUUID(c, "id")
+	id, ok := paramID(c)
 	var req EstablishmentRequest
 	if !ok || !bind(c, &req) {
 		return
@@ -447,7 +447,7 @@ func (h *CatalogHandler) UpdateEstablishment(c *gin.Context) {
 //	@Success	204
 //	@Router		/establishments/{id} [delete]
 func (h *CatalogHandler) DeleteEstablishment(c *gin.Context) {
-	id, ok := paramUUID(c, "id")
+	id, ok := paramID(c)
 	if !ok {
 		return
 	}

@@ -30,9 +30,9 @@ type Deps struct {
 	Logger      *slog.Logger
 	Metrics     *telemetry.Metrics
 	Health      handler.ReadinessChecker
-	RateLimiter *middleware.IPRateLimiter
+	RateLimiter middleware.Limiter
 	// AuthLimiter é mais restrito: protege login/cadastro contra força bruta.
-	AuthLimiter *middleware.IPRateLimiter
+	AuthLimiter middleware.Limiter
 	Tokens      middleware.TokenParser
 	API         *APIHandlers // nil nos testes que só exercitam a fundação
 }
@@ -44,6 +44,8 @@ type APIHandlers struct {
 	Staffing *handler.StaffingHandler
 	Finance  *handler.FinanceHandler
 	Platform *handler.PlatformHandler
+	Stream   *handler.StreamHandler
+	Photos   handler.PhotoFiles
 }
 
 func NewRouter(d Deps) (*gin.Engine, error) {
@@ -69,7 +71,8 @@ func NewRouter(d Deps) (*gin.Engine, error) {
 		otelgin.Middleware(d.Config.Telemetry.ServiceName,
 			otelgin.WithFilter(func(req *http.Request) bool {
 				p := req.URL.Path
-				return p != liveRoute && p != readyRoute && p != "/metrics"
+				// O stream SSE é longo e leva o ticket na query: fora dos traces.
+				return p != liveRoute && p != readyRoute && p != "/metrics" && p != APIPrefix+"/notifications/stream"
 			}),
 		),
 		middleware.RequestID(),
@@ -78,7 +81,7 @@ func NewRouter(d Deps) (*gin.Engine, error) {
 		middleware.Recovery(d.Logger, d.Metrics),
 		middleware.SecurityHeaders(docsPrefix),
 		middleware.CORS(d.Config.CORS.AllowedOrigins),
-		middleware.BodyLimit(MaxBodyBytes),
+		middleware.BodyLimit(MaxBodyBytes, map[string]int64{APIPrefix + "/me/photo": handler.MaxPhotoBytes}),
 	)
 
 	// /metrics fica fora de /api: o Nginx só expõe /api publicamente, então o
@@ -130,15 +133,38 @@ func registerAPI(api *gin.RouterGroup, d Deps) {
 	}
 	auth.POST("/register", append(credentials, h.Auth.Register)...)
 	auth.POST("/login", append(credentials, h.Auth.Login)...)
+	auth.POST("/mfa", append(credentials, h.Auth.CompleteMFA)...)
+	auth.POST("/forgot-password", append(credentials, h.Auth.ForgotPassword)...)
+	auth.POST("/reset-password", append(credentials, h.Auth.ResetPassword)...)
+	auth.POST("/verify-email", append(credentials, h.Auth.VerifyEmail)...)
 	auth.POST("/refresh", h.Auth.Refresh)
 	auth.POST("/logout", h.Auth.Logout)
 
+	// Públicas sem sessão: fotos de perfil e o stream (autenticado por ticket).
+	if h.Photos != nil {
+		api.GET("/files/photos/:name", handler.ServePhoto(h.Photos))
+	}
+	if h.Stream != nil {
+		api.GET("/notifications/stream", h.Stream.Stream)
+	}
+
 	p := api.Group("", middleware.RequireAuth(d.Tokens))
+	verified := middleware.RequireVerifiedEmail()
 
 	// Conta (todos os perfis)
 	p.GET("/me", h.Auth.Me)
 	p.PUT("/me", h.Auth.UpdateMe)
 	p.POST("/me/password", h.Auth.ChangePassword)
+	p.POST("/me/verify-email/resend", append(credentials, h.Auth.ResendVerification)...)
+	p.POST("/me/mfa/setup", h.Auth.SetupMFA)
+	p.POST("/me/mfa/enable", h.Auth.EnableMFA)
+	p.POST("/me/mfa/disable", h.Auth.DisableMFA)
+	p.POST("/me/mfa/recovery-codes", h.Auth.RecoveryCodes)
+	p.PUT("/me/photo", role(freelancer), h.Auth.UploadPhoto)
+	p.DELETE("/me/photo", role(freelancer), h.Auth.DeletePhoto)
+	if h.Stream != nil {
+		p.POST("/notifications/stream-ticket", h.Stream.StreamTicket)
+	}
 	p.GET("/categories", h.Catalog.Categories)
 	p.GET("/dashboard", h.Platform.Dashboard)
 	p.GET("/notifications", h.Platform.Notifications)
@@ -163,7 +189,7 @@ func registerAPI(api *gin.RouterGroup, d Deps) {
 	f.DELETE("/me/experiences/:id", h.Catalog.DeleteExperience)
 	f.PUT("/me/availability", h.Catalog.SetAvailability)
 	f.GET("/me/applications", h.Staffing.MyApplications)
-	f.POST("/opportunities/:id/applications", h.Staffing.Apply)
+	f.POST("/opportunities/:id/applications", verified, h.Staffing.Apply)
 	f.POST("/applications/:id/withdraw", h.Staffing.Withdraw)
 	f.POST("/workers/:id/check-in", h.Staffing.CheckIn)
 	f.POST("/workers/:id/check-out", h.Staffing.CheckOut)
@@ -187,7 +213,7 @@ func registerAPI(api *gin.RouterGroup, d Deps) {
 	w.POST("/events/:id/cancel", h.Staffing.CancelEvent)
 	w.POST("/events/:id/start", h.Staffing.StartEvent)
 	w.POST("/events/:id/complete", h.Staffing.CompleteEvent)
-	w.POST("/opportunities", h.Staffing.CreateOpportunity)
+	w.POST("/opportunities", verified, h.Staffing.CreateOpportunity)
 	w.PUT("/opportunities/:id", h.Staffing.UpdateOpportunity)
 	w.POST("/opportunities/:id/cancel", h.Staffing.CancelOpportunity)
 	w.POST("/applications/:id/approve", h.Staffing.Approve)
@@ -198,7 +224,7 @@ func registerAPI(api *gin.RouterGroup, d Deps) {
 	w.POST("/payments/:id/cancel", h.Finance.CancelPayment)
 
 	// Administração
-	a := p.Group("/admin", role(admin))
+	a := p.Group("/admin", role(admin), middleware.RequireMFA(d.Config.Auth.MFARequiredAdmin))
 	a.GET("/users", h.Platform.ListUsers)
 	a.POST("/users/:id/status", h.Platform.SetUserStatus)
 	a.POST("/categories", h.Catalog.CreateCategory)

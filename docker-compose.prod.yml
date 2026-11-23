@@ -1,0 +1,88 @@
+# Produção: HTTPS automático (Caddy + Let's Encrypt), backups diários e nada exposto
+# além das portas 80/443. Use junto com o arquivo base:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+#
+# Passo a passo em docs/deploy.md.
+
+x-prod-env: &prod-env
+  APP_ENV: production
+  COOKIE_SECURE: "true"
+  SWAGGER_ENABLED: "false"
+  MFA_REQUIRED_ADMIN: ${MFA_REQUIRED_ADMIN:-true}
+  APP_PUBLIC_URL: https://${DOMAIN:?defina DOMAIN no .env}
+  CORS_ALLOWED_ORIGINS: https://${DOMAIN}
+  # O Postgres roda na rede privada do Docker, sem porta publicada.
+  DB_INSECURE_INTERNAL_NETWORK: "true"
+  SMTP_HOST: ${SMTP_HOST:?defina SMTP_HOST (provedor de e-mail) no .env}
+  SMTP_PORT: ${SMTP_PORT:-587}
+  SMTP_TLS: ${SMTP_TLS:-starttls}
+  SMTP_FROM: ${SMTP_FROM:?defina SMTP_FROM no .env}
+  DATA_ENCRYPTION_KEY: ${DATA_ENCRYPTION_KEY:?defina DATA_ENCRYPTION_KEY (32+ caracteres) no .env}
+
+services:
+  postgres:
+    ports: !reset []
+
+  migrate:
+    environment: *prod-env
+
+  backend:
+    environment: *prod-env
+    ports: !reset []
+    deploy:
+      resources:
+        limits: { memory: 512m }
+
+  frontend:
+    ports: !reset []
+
+  # Caixa de teste não sobe em produção.
+  mailpit:
+    profiles: [never]
+
+  caddy:
+    image: caddy:2.8-alpine
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL:?defina ACME_EMAIL (avisos do Let's Encrypt) no .env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp" # HTTP/3
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      frontend:
+        condition: service_healthy
+
+  backup:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-workevent}
+      POSTGRES_DB: ${POSTGRES_DB:-workevent}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
+      BACKUP_INTERVAL_SECONDS: ${BACKUP_INTERVAL_SECONDS:-86400}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        while true; do
+          /usr/local/bin/backup-now || echo "backup falhou" >&2
+          sleep "$${BACKUP_INTERVAL_SECONDS}"
+        done
+    volumes:
+      - ./deploy/backup.sh:/usr/local/bin/backup-now:ro
+      - ${BACKUP_DIR:-./backups}:/backups
+      - uploads:/data/uploads:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  caddy-data:
+  caddy-config:

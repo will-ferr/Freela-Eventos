@@ -34,9 +34,29 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  async function login(email: string, password: string) {
-    const { data } = await http.post<SessionResponse>('/auth/login', { email, password })
+  /**
+   * Primeira etapa do login. Com verificação em duas etapas ativa, devolve o
+   * desafio (mfa_token) e a sessão só é aberta em `completeMfa`.
+   */
+  async function login(email: string, password: string): Promise<{ mfaToken: string } | null> {
+    const { data } = await http.post<SessionResponse | { mfa_required: true; mfa_token: string }>('/auth/login', { email, password })
+    if ('mfa_required' in data) return { mfaToken: data.mfa_token }
     apply(data)
+    return null
+  }
+
+  async function completeMfa(mfaToken: string, code: string) {
+    const { data } = await http.post<SessionResponse>('/auth/mfa', { mfa_token: mfaToken, code })
+    apply(data)
+  }
+
+  /** Renova a sessão para o token refletir mudanças (e-mail confirmado, MFA). */
+  async function reload() {
+    await refreshSession()
+  }
+
+  function patchUser(p: Partial<SessionUser>) {
+    if (user.value) user.value = { ...user.value, ...p }
   }
 
   async function register(body: { name: string; email: string; password: string; phone?: string; role: 'contractor' | 'freelancer' }) {
@@ -56,5 +76,5 @@ export const useAuthStore = defineStore('auth', () => {
     if (user.value) user.value = { ...user.value, name }
   }
 
-  return { user, ready, role, isAuthenticated, restore, login, register, logout, clear, setName }
+  return { user, ready, role, isAuthenticated, restore, login, completeMfa, register, logout, clear, setName, reload, apply, patchUser }
 })

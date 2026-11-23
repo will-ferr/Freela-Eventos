@@ -5,8 +5,8 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 
+	"github.com/will-ferr/Freela-Eventos/backend/internal/domain/identity"
 	"github.com/will-ferr/Freela-Eventos/backend/internal/domain/shared"
 	"github.com/will-ferr/Freela-Eventos/backend/internal/interfaces/http/response"
 )
@@ -14,7 +14,7 @@ import (
 const actorKey = "actor"
 
 type TokenParser interface {
-	Parse(raw string) (uuid.UUID, string, error)
+	Parse(raw string) (shared.Actor, error)
 }
 
 // RequireAuth valida o access token (Authorization: Bearer) e coloca o ator no contexto.
@@ -26,13 +26,37 @@ func RequireAuth(p TokenParser) gin.HandlerFunc {
 			response.AbortWith(c, http.StatusUnauthorized, "NOT_AUTHENTICATED", "Faça login para continuar.")
 			return
 		}
-		id, role, err := p.Parse(raw)
+		actor, err := p.Parse(raw)
 		if err != nil {
 			// O frontend usa este código para tentar o refresh automaticamente.
 			response.AbortWith(c, http.StatusUnauthorized, "TOKEN_EXPIRED", "Sessão expirada.")
 			return
 		}
-		c.Set(actorKey, shared.Actor{UserID: id, Role: role})
+		c.Set(actorKey, actor)
+		c.Next()
+	}
+}
+
+// RequireVerifiedEmail bloqueia ações que expõem a conta a terceiros (publicar
+// vagas, candidatar-se) até o e-mail ser confirmado.
+func RequireVerifiedEmail() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if !Actor(c).EmailVerified {
+			response.Abort(c, identity.ErrEmailNotVerified)
+			return
+		}
+		c.Next()
+	}
+}
+
+// RequireMFA exige sessão aberta com segundo fator (usado na área administrativa
+// quando MFA_REQUIRED_ADMIN=true).
+func RequireMFA(enabled bool) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if enabled && !Actor(c).MFA {
+			response.Abort(c, identity.ErrMFARequired)
+			return
+		}
 		c.Next()
 	}
 }

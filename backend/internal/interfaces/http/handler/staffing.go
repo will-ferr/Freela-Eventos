@@ -106,7 +106,7 @@ type EventDetailDTO struct {
 //	@Success	200	{object}	EventDetailDTO
 //	@Router		/events/{id} [get]
 func (h *StaffingHandler) GetEvent(c *gin.Context) {
-	id, ok := paramUUID(c, "id")
+	id, ok := paramID(c)
 	if !ok {
 		return
 	}
@@ -128,7 +128,7 @@ func (h *StaffingHandler) GetEvent(c *gin.Context) {
 //	@Success	200		{object}	EventDTO
 //	@Router		/events/{id} [put]
 func (h *StaffingHandler) UpdateEvent(c *gin.Context) {
-	id, ok := paramUUID(c, "id")
+	id, ok := paramID(c)
 	var req EventRequest
 	if !ok || !bind(c, &req) {
 		return
@@ -152,7 +152,7 @@ func (h *StaffingHandler) UpdateEvent(c *gin.Context) {
 //	@Success		204
 //	@Router			/events/{id}/cancel [post]
 func (h *StaffingHandler) CancelEvent(c *gin.Context) {
-	id, ok := paramUUID(c, "id")
+	id, ok := paramID(c)
 	var req ReasonRequest
 	if !ok || !bind(c, &req) {
 		return
@@ -173,7 +173,7 @@ func (h *StaffingHandler) CancelEvent(c *gin.Context) {
 //	@Success	200	{object}	EventDTO
 //	@Router		/events/{id}/start [post]
 func (h *StaffingHandler) StartEvent(c *gin.Context) {
-	id, ok := paramUUID(c, "id")
+	id, ok := paramID(c)
 	if !ok {
 		return
 	}
@@ -195,7 +195,7 @@ func (h *StaffingHandler) StartEvent(c *gin.Context) {
 //	@Success		200	{object}	EventDTO
 //	@Router			/events/{id}/complete [post]
 func (h *StaffingHandler) CompleteEvent(c *gin.Context) {
-	id, ok := paramUUID(c, "id")
+	id, ok := paramID(c)
 	if !ok {
 		return
 	}
@@ -216,7 +216,7 @@ func (h *StaffingHandler) CompleteEvent(c *gin.Context) {
 //	@Success	200	{array}	ScheduleItemDTO
 //	@Router		/events/{id}/roster [get]
 func (h *StaffingHandler) Roster(c *gin.Context) {
-	id, ok := paramUUID(c, "id")
+	id, ok := paramID(c)
 	if !ok {
 		return
 	}
@@ -349,7 +349,7 @@ type OpportunityDetailDTO struct {
 //	@Success	200	{object}	OpportunityDetailDTO
 //	@Router		/opportunities/{id} [get]
 func (h *StaffingHandler) GetOpportunity(c *gin.Context) {
-	id, ok := paramUUID(c, "id")
+	id, ok := paramID(c)
 	if !ok {
 		return
 	}
@@ -397,7 +397,7 @@ func (h *StaffingHandler) CreateOpportunity(c *gin.Context) {
 //	@Success	200		{object}	OpportunityDTO
 //	@Router		/opportunities/{id} [put]
 func (h *StaffingHandler) UpdateOpportunity(c *gin.Context) {
-	id, ok := paramUUID(c, "id")
+	id, ok := paramID(c)
 	var req OpportunityRequest
 	if !ok || !bind(c, &req) {
 		return
@@ -420,7 +420,7 @@ func (h *StaffingHandler) UpdateOpportunity(c *gin.Context) {
 //	@Success	204
 //	@Router		/opportunities/{id}/cancel [post]
 func (h *StaffingHandler) CancelOpportunity(c *gin.Context) {
-	id, ok := paramUUID(c, "id")
+	id, ok := paramID(c)
 	var req ReasonRequest
 	if !ok || !bind(c, &req) {
 		return
@@ -480,7 +480,7 @@ type ApplyRequest struct {
 //	@Failure	409		{object}	response.ErrorBody	"já candidatado ou conflito de horário"
 //	@Router		/opportunities/{id}/applications [post]
 func (h *StaffingHandler) Apply(c *gin.Context) {
-	id, ok := paramUUID(c, "id")
+	id, ok := paramID(c)
 	var req ApplyRequest
 	if !ok || !bind(c, &req) {
 		return
@@ -503,7 +503,7 @@ func (h *StaffingHandler) Apply(c *gin.Context) {
 //	@Success	200		{array}	ApplicationDTO
 //	@Router		/opportunities/{id}/applications [get]
 func (h *StaffingHandler) OpportunityApplications(c *gin.Context) {
-	id, ok := paramUUID(c, "id")
+	id, ok := paramID(c)
 	if !ok {
 		return
 	}
@@ -549,7 +549,7 @@ type DecisionRequest struct {
 //	@Failure		422		{object}	response.ErrorBody	"sem vagas"
 //	@Router			/applications/{id}/approve [post]
 func (h *StaffingHandler) Approve(c *gin.Context) {
-	id, ok := paramUUID(c, "id")
+	id, ok := paramID(c)
 	var req DecisionRequest
 	if !ok || !bind(c, &req) {
 		return
@@ -573,7 +573,7 @@ func (h *StaffingHandler) Approve(c *gin.Context) {
 //	@Success	204
 //	@Router		/applications/{id}/reject [post]
 func (h *StaffingHandler) Reject(c *gin.Context) {
-	id, ok := paramUUID(c, "id")
+	id, ok := paramID(c)
 	var req DecisionRequest
 	if !ok || !bind(c, &req) {
 		return
@@ -594,7 +594,7 @@ func (h *StaffingHandler) Reject(c *gin.Context) {
 //	@Success	204
 //	@Router		/applications/{id}/withdraw [post]
 func (h *StaffingHandler) Withdraw(c *gin.Context) {
-	id, ok := paramUUID(c, "id")
+	id, ok := paramID(c)
 	if !ok {
 		return
 	}
@@ -703,7 +703,7 @@ func (h *StaffingHandler) Schedule(c *gin.Context) {
 //	@Success		204
 //	@Router			/workers/{id}/cancel [post]
 func (h *StaffingHandler) CancelWorker(c *gin.Context) {
-	id, ok := paramUUID(c, "id")
+	id, ok := paramID(c)
 	var req ReasonRequest
 	if !ok || !bind(c, &req) {
 		return
@@ -746,7 +746,7 @@ type CheckInRequest struct {
 //	@Success		200		{object}	AttendanceDTO
 //	@Router			/workers/{id}/check-in [post]
 func (h *StaffingHandler) CheckIn(c *gin.Context) {
-	id, ok := paramUUID(c, "id")
+	id, ok := paramID(c)
 	var req CheckInRequest
 	if !ok || !bind(c, &req) {
 		return
@@ -768,7 +768,7 @@ func (h *StaffingHandler) CheckIn(c *gin.Context) {
 //	@Success	200	{object}	AttendanceDTO
 //	@Router		/workers/{id}/check-out [post]
 func (h *StaffingHandler) CheckOut(c *gin.Context) {
-	id, ok := paramUUID(c, "id")
+	id, ok := paramID(c)
 	if !ok {
 		return
 	}
@@ -797,7 +797,7 @@ type ConfirmAttendanceRequest struct {
 //	@Success	200		{object}	AttendanceDTO
 //	@Router		/workers/{id}/attendance [put]
 func (h *StaffingHandler) ConfirmAttendance(c *gin.Context) {
-	id, ok := paramUUID(c, "id")
+	id, ok := paramID(c)
 	var req ConfirmAttendanceRequest
 	if !ok || !bind(c, &req) {
 		return

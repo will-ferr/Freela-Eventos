@@ -86,10 +86,18 @@ func (l *IPRateLimiter) size() int {
 	return len(l.visitors)
 }
 
+// Limiter decide se a chave (IP) ainda pode fazer requisições. Há duas
+// implementações: IPRateLimiter (memória, 1 réplica) e ratelimit.Redis (compartilhado).
+type Limiter interface {
+	Take(ctx context.Context, key string) bool
+}
+
+func (l *IPRateLimiter) Take(_ context.Context, key string) bool { return l.Allow(key) }
+
 // RateLimit rejeita com 429 quando o cliente excede o limite.
-func RateLimit(l *IPRateLimiter, onLimited func()) gin.HandlerFunc {
+func RateLimit(l Limiter, onLimited func()) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		if !l.Allow(c.ClientIP()) {
+		if !l.Take(c.Request.Context(), c.ClientIP()) {
 			if onLimited != nil {
 				onLimited()
 			}

@@ -71,6 +71,24 @@ describe('http — sessão e refresh', () => {
     expect(lost).toHaveBeenCalled()
   })
 
+  it('erro passageiro no refresh (429) tenta de novo em vez de derrubar a sessão', async () => {
+    let refreshCalls = 0
+    fakeServer((c) => {
+      if (c.url === '/auth/refresh') {
+        refreshCalls++
+        return refreshCalls === 1 ? { status: 429, data: { error: { code: 'RATE_LIMITED' } } } : session('novo')
+      }
+      return { status: 200, data: {} }
+    })
+    const mod = await load()
+    const lost = vi.fn()
+    mod.onSession({ lost, refreshed: vi.fn() })
+
+    expect(await mod.refreshSession()).toBe('novo')
+    expect(refreshCalls).toBe(2)
+    expect(lost).not.toHaveBeenCalled()
+  })
+
   it('não tenta refresh em rotas de autenticação (login errado não vira loop)', async () => {
     const calls = fakeServer(() => ({ status: 401, data: { error: { code: 'INVALID_CREDENTIALS', message: 'x' } } }))
     const mod = await load()

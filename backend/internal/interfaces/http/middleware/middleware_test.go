@@ -173,7 +173,7 @@ func TestRateLimit_BlocksAfterBurstPerIP(t *testing.T) {
 		return w.Code
 	}
 
-	if from("10.0.0.1") != 200 || from("10.0.0.1") != 200 {
+	if first, second := from("10.0.0.1"), from("10.0.0.1"); first != 200 || second != 200 {
 		t.Fatal("as 2 primeiras requisições (burst) deveriam passar")
 	}
 	if code := from("10.0.0.1"); code != http.StatusTooManyRequests {
@@ -253,7 +253,7 @@ func TestCORS(t *testing.T) {
 
 func TestBodyLimit(t *testing.T) {
 	r := gin.New()
-	r.Use(BodyLimit(16))
+	r.Use(BodyLimit(16, nil))
 	r.POST("/x", func(c *gin.Context) {
 		if _, err := io.ReadAll(c.Request.Body); err != nil {
 			c.Status(http.StatusRequestEntityTooLarge)

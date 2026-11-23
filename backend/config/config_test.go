@@ -80,8 +80,43 @@ func TestLoad_ProductionRules(t *testing.T) {
 	if err == nil {
 		t.Fatal("produção com CORS '*' e sslmode=disable deveria falhar")
 	}
-	if !strings.Contains(err.Error(), "CORS") || !strings.Contains(err.Error(), "DB_SSLMODE") {
-		t.Errorf("mensagem incompleta: %v", err)
+	for _, want := range []string{"CORS", "DB_SSLMODE", "COOKIE_SECURE", "APP_PUBLIC_URL", "SMTP_HOST"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("erro deveria mencionar %s: %v", want, err)
+		}
+	}
+}
+
+func TestLoad_ValidProductionWithInternalDatabase(t *testing.T) {
+	env := baseEnv()
+	for k, v := range map[string]string{
+		"APP_ENV": "production", "COOKIE_SECURE": "true", "APP_PUBLIC_URL": "https://app.workevent.com.br/",
+		"SMTP_HOST": "smtp.exemplo.com", "SMTP_TLS": "starttls",
+		"DB_SSLMODE": "disable", "DB_INSECURE_INTERNAL_NETWORK": "true", "MFA_REQUIRED_ADMIN": "true",
+		"REDIS_URL": "redis://redis:6379/0",
+	} {
+		env[k] = v
+	}
+	cfg, err := Load(LookupFromMap(env))
+	if err != nil {
+		t.Fatalf("configuração de produção válida recusada: %v", err)
+	}
+	if cfg.PublicURL != "https://app.workevent.com.br" || !cfg.Auth.MFARequiredAdmin || cfg.Redis.URL == "" {
+		t.Errorf("valores: %+v %+v", cfg.PublicURL, cfg.Auth)
+	}
+}
+
+func TestLoad_AccountSecurityValidation(t *testing.T) {
+	env := baseEnv()
+	env["DATA_ENCRYPTION_KEY"] = "curta"
+	env["SMTP_TLS"] = "ssl"
+	env["APP_PUBLIC_URL"] = "app.com"
+	env["AUTH_RATE_LIMIT_PER_MINUTE"] = "0"
+	_, err := Load(LookupFromMap(env))
+	for _, want := range []string{"DATA_ENCRYPTION_KEY", "SMTP_TLS", "APP_PUBLIC_URL", "AUTH_RATE_LIMIT_PER_MINUTE"} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("deveria rejeitar %s: %v", want, err)
+		}
 	}
 }
 

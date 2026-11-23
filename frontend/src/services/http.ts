@@ -15,7 +15,16 @@ let onSessionRefreshed: ((data: SessionResponse) => void) | null = null
 export interface SessionResponse {
   access_token: string
   expires_in: number
-  user: { id: string; email: string; name: string; role: 'admin' | 'contractor' | 'freelancer'; phone?: string; status: string }
+  user: {
+    id: string
+    email: string
+    name: string
+    role: 'admin' | 'contractor' | 'freelancer'
+    phone?: string
+    status: string
+    email_verified: boolean
+    mfa_enabled: boolean
+  }
 }
 
 export function setAccessToken(token: string | null) {
@@ -32,21 +41,38 @@ const baseURL = import.meta.env.VITE_API_BASE_URL ?? '/api/v1'
 // Cliente sem interceptores, usado só para o refresh (evita recursão).
 const bare = axios.create({ baseURL, timeout: 15_000, withCredentials: true })
 
-export async function refreshSession(): Promise<string | null> {
-  refreshing ??= bare
-    .post<SessionResponse>('/auth/refresh')
-    .then((res) => {
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+/** Falhas passageiras (rede, 429, 5xx) não significam sessão inválida. */
+function isTransient(err: unknown): boolean {
+  const status = (err as AxiosError)?.response?.status
+  return status === undefined || status === 429 || status >= 500
+}
+
+async function doRefresh(): Promise<string | null> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const res = await bare.post<SessionResponse>('/auth/refresh')
       accessToken = res.data.access_token
       onSessionRefreshed?.(res.data)
       return accessToken
-    })
-    .catch(() => {
+    } catch (err) {
+      // Só um 401 derruba a sessão; erro passageiro tenta de novo (1s, 2s) antes de desistir.
+      if (isTransient(err) && attempt < 2) {
+        const retryAfter = Number((err as AxiosError).response?.headers?.['retry-after']) || 0
+        await sleep(Math.max(retryAfter * 1000, 1000 * 2 ** attempt))
+        continue
+      }
       accessToken = null
       return null
-    })
-    .finally(() => {
-      refreshing = null
-    })
+    }
+  }
+}
+
+export async function refreshSession(): Promise<string | null> {
+  refreshing ??= doRefresh().finally(() => {
+    refreshing = null
+  })
   return refreshing
 }
 

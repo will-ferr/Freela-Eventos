@@ -1,7 +1,10 @@
 # WorkEvent — stack completa.
 #
-#   docker compose up -d --build                         # app (postgres + api + web)
+#   docker compose up -d --build                         # app (postgres + api + web + mailpit)
 #   docker compose --profile observability up -d --build # + Prometheus, Grafana, Jaeger
+#   docker compose --profile scale up -d --build         # + Redis (rate limit compartilhado)
+#
+# Produção (HTTPS, backups): docker-compose.prod.yml — ver docs/deploy.md.
 #
 # Para desenvolvimento com hot reload, combine com docker-compose.dev.yml.
 
@@ -32,6 +35,19 @@ x-backend-env: &backend-env
   BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-}
   BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-}
   BOOTSTRAP_ADMIN_NAME: ${BOOTSTRAP_ADMIN_NAME:-Administrador}
+  DATA_ENCRYPTION_KEY: ${DATA_ENCRYPTION_KEY:-}
+  MFA_REQUIRED_ADMIN: ${MFA_REQUIRED_ADMIN:-false}
+  AUTH_RATE_LIMIT_PER_MINUTE: ${AUTH_RATE_LIMIT_PER_MINUTE:-10}
+  APP_PUBLIC_URL: ${APP_PUBLIC_URL:-http://localhost:8000}
+  # E-mail: por padrão vai para o Mailpit (caixa de teste em http://localhost:8025).
+  SMTP_HOST: ${SMTP_HOST:-mailpit}
+  SMTP_PORT: ${SMTP_PORT:-1025}
+  SMTP_USERNAME: ${SMTP_USERNAME:-}
+  SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+  SMTP_FROM: ${SMTP_FROM:-WorkEvent <nao-responda@workevent.local>}
+  SMTP_TLS: ${SMTP_TLS:-none}
+  REDIS_URL: ${REDIS_URL:-}
+  UPLOAD_DIR: /data/uploads
   OTEL_SERVICE_NAME: workevent-api
   OTEL_TRACING_ENABLED: ${OTEL_TRACING_ENABLED:-false}
   OTEL_EXPORTER_OTLP_ENDPOINT: jaeger:4318
@@ -82,6 +98,8 @@ services:
     build: *backend-build
     restart: unless-stopped
     environment: *backend-env
+    volumes:
+      - uploads:/data/uploads
     ports:
       - "127.0.0.1:${BACKEND_PORT:-8080}:8080"
     depends_on:
@@ -109,6 +127,28 @@ services:
     depends_on:
       backend:
         condition: service_healthy
+
+  # Caixa de e-mail de teste: captura tudo que a API envia (nada sai para a internet).
+  mailpit:
+    image: axllent/mailpit:v1.21
+    restart: unless-stopped
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY: "true"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "true"
+    ports:
+      - "127.0.0.1:${MAILPIT_PORT:-8025}:8025"
+
+  # Rate limit compartilhado entre réplicas da API (REDIS_URL=redis://redis:6379/0).
+  redis:
+    image: redis:7.4-alpine
+    profiles: [scale]
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "64mb", "--maxmemory-policy", "allkeys-lru"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
   # ---------------- Observabilidade (profile: observability) ----------------
 
@@ -159,5 +199,6 @@ networks:
 
 volumes:
   pgdata:
+  uploads:
   prometheus-data:
   grafana-data:

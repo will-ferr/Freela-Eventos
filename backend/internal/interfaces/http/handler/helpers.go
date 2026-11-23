@@ -68,7 +68,9 @@ func bind(c *gin.Context, dst any) bool {
 	return true
 }
 
-func paramUUID(c *gin.Context, name string) (uuid.UUID, bool) {
+// paramID lê o :id da rota como UUID (404 se inválido).
+func paramID(c *gin.Context) (uuid.UUID, bool) {
+	const name = "id"
 	id, err := uuid.Parse(c.Param(name))
 	if err != nil {
 		response.AbortWith(c, http.StatusNotFound, "NOT_FOUND", "Recurso não encontrado.")

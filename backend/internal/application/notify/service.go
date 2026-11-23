@@ -13,11 +13,15 @@ import (
 )
 
 type Service struct {
-	repo  domain.NotificationRepository
-	audit domain.AuditRepository
-	log   *slog.Logger
-	now   shared.Clock
+	repo    domain.NotificationRepository
+	audit   domain.AuditRepository
+	log     *slog.Logger
+	now     shared.Clock
+	publish func(userID uuid.UUID, n domain.Notification)
 }
+
+// OnCreated registra quem recebe as notificações recém-gravadas (stream em tempo real).
+func (s *Service) OnCreated(f func(userID uuid.UUID, n domain.Notification)) { s.publish = f }
 
 func NewService(repo domain.NotificationRepository, audit domain.AuditRepository, log *slog.Logger) *Service {
 	return &Service{repo: repo, audit: audit, log: log, now: shared.SystemClock}
@@ -29,6 +33,10 @@ func (s *Service) Notify(ctx context.Context, userID uuid.UUID, kind, title, bod
 	n := &domain.Notification{ID: uuid.New(), UserID: userID, Kind: kind, Title: title, Body: body, Link: text.Ptr(link)}
 	if err := s.repo.Create(ctx, n); err != nil {
 		s.log.WarnContext(ctx, "falha ao gravar notificação", slog.String("kind", kind), slog.Any("error", err))
+		return
+	}
+	if s.publish != nil {
+		s.publish(userID, *n)
 	}
 }
 

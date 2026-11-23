@@ -10,9 +10,9 @@ pagamentos e avaliações.
 |---|---|
 | Backend | Go · Gin · Clean Architecture · GORM · PostgreSQL · golang-migrate · Swagger |
 | Frontend | Vue 3 · TypeScript · Vite · Tailwind CSS · Pinia · Vue Router · Axios |
-| Infra | Docker · Docker Compose · Nginx · GitHub Actions |
+| Infra | Docker · Docker Compose · Nginx · Caddy (HTTPS) · Mailpit · Redis (opcional) · GitHub Actions |
 | Observabilidade | slog (JSON) · Prometheus · Grafana · OpenTelemetry · Jaeger |
-| Testes | `go test` · testes de integração com PostgreSQL · Vitest · Vue Test Utils |
+| Testes | `go test` · testes de integração com PostgreSQL · Vitest · Vue Test Utils · Playwright (E2E) |
 
 ## Funcionalidades
 
@@ -21,7 +21,7 @@ pagamentos e avaliações.
 | **Freelancer** | perfil profissional (funções, experiência, disponibilidade semanal), busca de vagas com filtros (cidade, função, valor, data, "cabe na minha agenda"), candidaturas, agenda com check-in/check-out (geolocalização opcional), desistência com 12h de antecedência, extrato de ganhos, avaliações |
 | **Contratante** | estabelecimentos, eventos e vagas, análise de candidatos (nota, histórico), aprovação com controle de vagas e de conflito de horário, escala do evento, confirmação de presença, registro e baixa de pagamentos, relatórios por evento/mês/profissional, avaliações |
 | **Admin** | usuários (suspensão encerra as sessões), categorias de função, painel da plataforma com crescimento mensal, status do sistema |
-| **Todos** | painel por perfil, notificações (candidatura, aprovação, escala, cancelamento, pagamento, avaliação), conta e troca de senha |
+| **Todos** | painel por perfil, notificações **em tempo real** (candidatura, aprovação, escala, cancelamento, pagamento, avaliação), confirmação de e-mail, recuperação de senha, **verificação em duas etapas** (app autenticador + códigos de recuperação), foto de perfil |
 
 Regras que o banco garante mesmo sob concorrência (ver [ADR-0005](docs/adr/0005-integridade-e-concorrencia.md)):
 um freelancer nunca é escalado em dois turnos sobrepostos, uma vaga nunca passa do número
@@ -45,7 +45,8 @@ imutável.
   [migrations](docs/adr/0002-migrations-sql.md) ·
   [tokens](docs/adr/0003-estrategia-de-tokens.md) ·
   [observabilidade](docs/adr/0004-observabilidade.md) ·
-  [integridade e concorrência](docs/adr/0005-integridade-e-concorrencia.md)
+  [integridade e concorrência](docs/adr/0005-integridade-e-concorrencia.md) ·
+  [segurança da conta e tempo real](docs/adr/0006-seguranca-da-conta-e-tempo-real.md)
 - Revisão de segurança: [`docs/seguranca.md`](docs/seguranca.md).
 
 ## Como executar
@@ -61,11 +62,28 @@ Para ter um administrador, preencha `BOOTSTRAP_ADMIN_EMAIL` e `BOOTSTRAP_ADMIN_P
 `.env` antes de subir: a API cria a conta se ela ainda não existir. Contratantes e freelancers
 se cadastram pela tela **Criar conta**.
 
+**Dados de demonstração** (contratante, 4 freelancers, evento concluído com presença,
+pagamentos e avaliações, próximos eventos com vagas e candidaturas):
+
+```bash
+docker compose run --rm --entrypoint /app/seed backend   # ou: make seed
+```
+
+Todas as contas usam a senha `Demo12345`: `contratante@demo.workevent.local`,
+`ana.bartender@demo.workevent.local`, `bruno.garcom@…`, `carla.seguranca@…`, `diego.barback@…`.
+
+**E-mails** (confirmação de conta, redefinição de senha) não saem para a internet em
+desenvolvimento: abra a caixa de teste do **Mailpit** em http://localhost:8025.
+
 | Serviço | URL |
 |---|---|
 | Aplicação | http://localhost:8000 |
 | API (direto) | http://localhost:8080/api/v1/health/ready |
 | Swagger | http://localhost:8000/api/v1/docs/index.html |
+| Mailpit (e-mails de teste) | http://localhost:8025 |
+
+**Produção** (HTTPS automático com Caddy, backups diários, 2FA obrigatório para admin):
+veja [`docs/deploy.md`](docs/deploy.md).
 
 > **Porta ocupada?** Se outro PostgreSQL já usa a 5432 (ou qualquer porta acima), troque
 > `POSTGRES_PORT`, `BACKEND_PORT` ou `FRONTEND_PORT` no `.env`.
@@ -108,12 +126,19 @@ TEST_DATABASE_URL="postgres://workevent:SENHA@localhost:5432/workevent_test?sslm
 
 # Frontend
 cd frontend && npm test            # ou npm run test:coverage
+
+# E2E (Playwright) — com a stack no ar (docker compose up)
+cd frontend && npx playwright install chromium && npm run test:e2e
 ```
+
+> Os E2E criam várias contas em sequência a partir do mesmo IP; suba a stack com
+> `AUTH_RATE_LIMIT_PER_MINUTE=1000 RATE_LIMIT_RPS=200 RATE_LIMIT_BURST=400` (como no CI).
 
 O CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) executa em todo push/PR:
 gofmt, Swagger atualizado, `go vet`, golangci-lint, testes com race detector, testes de
-integração contra PostgreSQL, ESLint, type-check, Vitest com cobertura, build e build das
-imagens Docker.
+integração contra PostgreSQL, ESLint, type-check, Vitest com cobertura, build, build das
+imagens Docker, validação dos compose de dev e produção e **E2E com Playwright** contra a
+stack completa (inclusive o seed de demonstração).
 
 O que já é coberto:
 
@@ -128,20 +153,28 @@ O que já é coberto:
   reuso; RBAC; isolamento entre contratantes; privacidade do contato do freelancer;
   candidatura duplicada; vaga lotada; conflito de agenda; **5 aprovações simultâneas para 1
   vaga (exatamente 1 vence)**; presença → conclusão → pagamento → avaliações; cancelamento
-  de evento em cascata; desistência reabrindo a vaga; suspensão pelo admin; dashboards.
-- **Frontend:** fila de refresh do token (várias requisições expiradas → um único refresh),
-  guarda de rotas por perfil, normalização de erros da API; `useAsync`; toasts; tema;
+  de evento em cascata; desistência reabrindo a vaga; suspensão pelo admin; dashboards;
+  confirmação de e-mail bloqueando publicar/candidatar; redefinição de senha (uso único,
+  expiração, sessões encerradas); 2FA (anti-replay, códigos de recuperação, admin
+  bloqueado sem 2FA); upload de foto (re-codificação, path traversal); **notificação
+  chegando pelo stream SSE**.
+- **E2E (Playwright, navegador real):** contratação completa com dois navegadores e aviso em
+  tempo real; recuperação de senha pelo e-mail (Mailpit); ativação de 2FA e login com
+  código de recuperação; navegação no celular sem rolagem horizontal.
+- **Frontend:** fila de refresh do token (várias requisições expiradas → um único refresh;
+  erro passageiro não derruba a sessão), login em duas etapas, stream de notificações
+  (reconexão com ticket novo), guarda de rotas por perfil, normalização de erros da API; `useAsync`; toasts; tema;
   formatação; layout responsivo; captura global de erros.
 
 ## Estrutura
 
 ```
 backend/
-  cmd/api, cmd/migrate        pontos de entrada
+  cmd/api, cmd/migrate, cmd/seed  pontos de entrada
   config/                     configuração via ambiente (validada no boot)
   internal/domain/            entidades e regras de negócio (sem frameworks)
   internal/application/       casos de uso
-  internal/infrastructure/    postgres, segurança (bcrypt/JWT), logger, telemetria
+  internal/infrastructure/    postgres, segurança (bcrypt/JWT/TOTP), e-mail, fotos, tempo real, rate limit, telemetria
   internal/bootstrap/         composição das dependências + testes de fluxo da API
   internal/interfaces/http/   handlers, middlewares, rotas
   migrations/                 SQL versionado (embutido no binário)
@@ -149,7 +182,9 @@ backend/
 frontend/src/
   components/ composables/ layouts/ pages/ router/ services/ stores/ types/ utils/
 observability/                Prometheus, alertas e Grafana provisionados
-docs/adr/                     decisões arquiteturais
+frontend/e2e/                 testes E2E (Playwright)
+deploy/                       Caddyfile (HTTPS) e script de backup
+docs/                         ADRs, revisão de segurança, guia de deploy
 ```
 
 ## Roadmap
@@ -163,5 +198,6 @@ docs/adr/                     decisões arquiteturais
 - [x] **Etapa 6 — Financeiro e avaliações**
 - [x] **Etapa 7 — Dashboards e notificações**
 - [x] **Etapa 8 — Finalização:** testes de fluxo, Swagger, revisão de segurança, Docker
-- [ ] Próximos passos: notificações em tempo real (SSE), envio de e-mail, upload de foto,
-  testes E2E no navegador (Playwright)
+- [x] **Etapa 9 — Pronto para produção:** confirmação de e-mail e recuperação de senha
+  (SMTP + Mailpit), verificação em duas etapas, notificações em tempo real (SSE), upload
+  de foto, rate limit com Redis, seed de demonstração, deploy com HTTPS e backups, E2E

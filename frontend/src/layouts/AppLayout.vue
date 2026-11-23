@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
-import { RouterView, useRoute, useRouter } from 'vue-router'
-import { LogOut, Menu, X, Sun, Moon } from 'lucide-vue-next'
+import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
+import { LogOut, Menu, X, Sun, Moon, MailWarning, ShieldAlert } from 'lucide-vue-next'
+import { securityApi } from '@/services/api'
+import { useToastStore } from '@/stores/toast'
+import { toApiError } from '@/utils/apiError'
 import SidebarNav from '@/components/navigation/SidebarNav.vue'
 import BrandLogo from '@/components/navigation/BrandLogo.vue'
 import NotificationBell from '@/components/navigation/NotificationBell.vue'
@@ -19,6 +22,20 @@ async function logout() {
   router.push({ name: 'login' })
 }
 const drawerOpen = ref(false)
+const toast = useToastStore()
+const resending = ref(false)
+
+async function resend() {
+  resending.value = true
+  try {
+    await securityApi.resendVerification()
+    toast.success('E-mail enviado', `Abra o link enviado para ${auth.user?.email}.`)
+  } catch (e) {
+    toast.error('Não foi possível reenviar', toApiError(e).message)
+  } finally {
+    resending.value = false
+  }
+}
 
 // Fecha o menu mobile ao trocar de rota (inclusive via botão voltar).
 watch(
@@ -104,6 +121,29 @@ watch(
     </header>
 
     <main class="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:py-8">
+      <div
+        v-if="auth.user && !auth.user.email_verified"
+        role="status"
+        class="mb-6 flex flex-wrap items-center gap-3 rounded-xl border border-brand/40 bg-brand/10 px-4 py-3 text-sm"
+      >
+        <MailWarning class="size-5 shrink-0 text-brand" aria-hidden="true" />
+        <p class="min-w-0 flex-1">
+          Confirme seu e-mail (<strong>{{ auth.user.email }}</strong>) para
+          {{ auth.role === 'freelancer' ? 'se candidatar a vagas' : 'publicar vagas' }}.
+        </p>
+        <button type="button" class="font-medium text-brand hover:underline disabled:opacity-60" :disabled="resending" @click="resend">
+          Reenviar e-mail
+        </button>
+      </div>
+      <div
+        v-else-if="auth.role === 'admin' && !auth.user?.mfa_enabled"
+        role="status"
+        class="mb-6 flex flex-wrap items-center gap-3 rounded-xl border border-danger/40 bg-danger/10 px-4 py-3 text-sm"
+      >
+        <ShieldAlert class="size-5 shrink-0 text-danger" aria-hidden="true" />
+        <p class="min-w-0 flex-1">Contas de administrador devem usar verificação em duas etapas.</p>
+        <RouterLink to="/conta" class="font-medium text-danger hover:underline">Ativar agora</RouterLink>
+      </div>
       <RouterView />
     </main>
   </div>

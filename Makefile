@@ -1,5 +1,5 @@
 # Atalhos de desenvolvimento. No Windows sem make, use os comandos equivalentes do README.
-.PHONY: help up up-obs dev down logs migrate test test-backend test-integration test-frontend lint swagger
+.PHONY: help up up-obs dev down logs migrate seed test test-backend test-integration test-frontend test-e2e lint swagger prod-up backup restore
 
 COMPOSE     = docker compose
 COMPOSE_DEV = docker compose -f docker-compose.yml -f docker-compose.dev.yml
@@ -26,6 +26,9 @@ logs: ## Acompanha os logs da API
 migrate: ## Aplica migrations pendentes
 	$(COMPOSE) run --rm migrate up
 
+seed: ## Popula dados de demonstração (idempotente)
+	$(COMPOSE) run --rm --entrypoint /app/seed backend
+
 test: test-backend test-frontend ## Roda todos os testes unitários
 
 test-backend: ## Testes unitários do backend
@@ -40,6 +43,15 @@ test-frontend: ## Testes do frontend
 lint: ## Lint do backend e do frontend
 	cd backend && go vet ./... && golangci-lint run
 	cd frontend && npm run lint && npm run typecheck
+
+test-e2e: ## Testes E2E (Playwright) contra a stack em execução
+	cd frontend && npm run test:e2e
+
+prod-up: ## Sobe em produção (HTTPS automático + backups) — ver docs/deploy.md
+	$(COMPOSE) -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+
+backup: ## Gera um backup imediato do banco (produção)
+	$(COMPOSE) -f docker-compose.yml -f docker-compose.prod.yml exec backup /usr/local/bin/backup-now
 
 swagger: ## Regenera a documentação Swagger
 	cd backend && go tool swag init -g cmd/api/main.go -o docs --parseInternal --outputTypes go,json

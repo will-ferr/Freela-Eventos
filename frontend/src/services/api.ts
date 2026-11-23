@@ -1,4 +1,4 @@
-import { http } from './http'
+import { http, type SessionResponse } from './http'
 import type {
   Application,
   Attendance,
@@ -38,6 +38,24 @@ export const accountApi = {
   deleteExperience: (id: string) => data(http.delete(`/me/experiences/${id}`)),
   setAvailability: (slots: AvailabilitySlot[]) => data(http.put('/me/availability', slots)),
   freelancer: (id: string) => data<FreelancerPublic>(http.get(`/freelancers/${id}`)),
+  uploadPhoto: (file: File) => {
+    const form = new FormData()
+    form.append('photo', file)
+    return data<Me>(http.put('/me/photo', form, { timeout: 60_000 }))
+  },
+  deletePhoto: () => data<Me>(http.delete('/me/photo')),
+}
+
+export const securityApi = {
+  verifyEmail: (token: string) => data(http.post('/auth/verify-email', { token })),
+  resendVerification: () => data(http.post('/me/verify-email/resend')),
+  forgotPassword: (email: string) => data(http.post('/auth/forgot-password', { email })),
+  resetPassword: (token: string, password: string) => data(http.post('/auth/reset-password', { token, password })),
+  mfaSetup: (password: string) => data<{ secret: string; otpauth_uri: string }>(http.post('/me/mfa/setup', { password })),
+  mfaEnable: (code: string) =>
+    data<SessionResponse & { recovery_codes: string[] }>(http.post('/me/mfa/enable', { code })),
+  mfaDisable: (password: string, code: string) => data(http.post('/me/mfa/disable', { password, code })),
+  recoveryCodes: (code: string) => data<{ recovery_codes: string[] }>(http.post('/me/mfa/recovery-codes', { code })),
 }
 
 export const catalogApi = {
@@ -127,6 +145,7 @@ export const platformApi = {
   dashboard: () => data<Dashboard>(http.get('/dashboard')),
   notifications: (q: Query = {}) => data<Paged<NotificationItem>>(http.get('/notifications', { params: clean(q) })),
   unreadCount: () => data<{ unread: number }>(http.get('/notifications/unread-count')),
+  streamTicket: () => data<{ ticket: string }>(http.post('/notifications/stream-ticket')),
   markRead: (body: { ids?: string[]; all?: boolean }) => data(http.post('/notifications/read', body)),
   users: (q: Query = {}) => data<Paged<User>>(http.get('/admin/users', { params: clean(q) })),
   setUserStatus: (id: string, status: 'active' | 'suspended', reason: string) =>

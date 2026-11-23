@@ -21,3 +21,11 @@ frontend/coverage/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Backups gerados pelo serviço de produção
+backups/
+
+# Playwright
+test-results/
+playwright-report/
+blob-report/

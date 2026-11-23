@@ -13,12 +13,28 @@ linters:
     - sqlclosecheck
     - unconvert
     - unparam
+  settings:
+    errcheck:
+      # Fechar recursos em defer/caminho de erro: não há o que fazer com a falha.
+      exclude-functions:
+        - (io.Closer).Close
+        - (net.Conn).Close
+        - (net.Listener).Close
+        - (*database/sql.DB).Close
+        - (*net/smtp.Client).Close
+        - (mime/multipart.File).Close
+        - (*github.com/golang-migrate/migrate/v4.Migrate).Close
+        - (*github.com/redis/go-redis/v9.Client).Close
   exclusions:
     paths:
       - docs
     rules:
       - path: _test\.go
         linters: [gosec, noctx, unparam]
+      # Pacotes internos (não são biblioteca pública): comentário obrigatório em
+      # todo identificador exportado vira ruído. Comentamos o que não é óbvio.
+      - linters: [revive]
+        text: "^(exported|package-comments):"
 
 formatters:
   enable:

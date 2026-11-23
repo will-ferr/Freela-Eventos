@@ -16,7 +16,7 @@ const { useAuthStore } = await import('@/stores/auth')
 function signIn(role: 'admin' | 'contractor' | 'freelancer') {
   const auth = useAuthStore()
   auth.ready = true
-  auth.user = { id: '1', email: 'x@y.z', name: 'X', role, status: 'active' }
+  auth.user = { id: '1', email: 'x@y.z', name: 'X', role, status: 'active', email_verified: true, mfa_enabled: false }
 }
 
 describe('guarda de rotas', () => {

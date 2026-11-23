@@ -5,10 +5,13 @@ import BaseCard from '@/components/ui/BaseCard.vue'
 import ErrorState from '@/components/ui/ErrorState.vue'
 import FormField from '@/components/ui/FormField.vue'
 import SkeletonBlock from '@/components/ui/SkeletonBlock.vue'
+import PhotoUploader from '@/components/account/PhotoUploader.vue'
+import SecurityCard from '@/components/account/SecurityCard.vue'
 import { useAsync } from '@/composables/useAsync'
 import { accountApi } from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
+import type { Me } from '@/types/domain'
 import { toApiError } from '@/utils/apiError'
 import { UFS } from '@/utils/labels'
 
@@ -42,6 +45,11 @@ async function save() {
   }
 }
 
+function photoUpdated(m: Me) {
+  me.data.value = m
+  form.photo_url = m.freelancer?.photo_url ?? ''
+}
+
 const pwd = reactive({ current: '', next: '' })
 const pwdError = ref('')
 async function changePassword() {
@@ -73,12 +81,13 @@ async function changePassword() {
           <FormField v-model="form.city" label="Cidade" :error="errors.city" />
           <FormField v-model="form.state" as="select" label="UF" :error="errors.state"><option value="">—</option><option v-for="u in UFS" :key="u">{{ u }}</option></FormField>
           <template v-if="me.data.value.freelancer">
-            <FormField v-model="form.photo_url" class="sm:col-span-2" label="Link da foto (https://)" :error="errors.photo_url" />
+            <div class="sm:col-span-2"><PhotoUploader :url="me.data.value.freelancer.photo_url" :name="me.data.value.user.name" @updated="photoUpdated" /></div>
             <FormField v-model="form.bio" class="sm:col-span-2" as="textarea" :rows="4" label="Sobre você" hint="Aparece para os contratantes quando você se candidata." :error="errors.bio" />
           </template>
           <div class="sm:col-span-2"><BaseButton type="submit" :loading="saving">Salvar</BaseButton></div>
         </form>
       </BaseCard>
+      <SecurityCard :me="me.data.value" @changed="me.execute()" />
       <BaseCard title="Senha">
         <form class="grid gap-4 sm:grid-cols-2" @submit.prevent="changePassword">
           <FormField v-model="pwd.current" type="password" label="Senha atual" autocomplete="current-password" required />

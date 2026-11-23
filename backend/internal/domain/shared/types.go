@@ -37,8 +37,10 @@ func SystemClock() time.Time { return time.Now().UTC() }
 
 // Actor é quem executa um caso de uso (vem do token de acesso).
 type Actor struct {
-	UserID uuid.UUID
-	Role   string
+	UserID        uuid.UUID
+	Role          string
+	EmailVerified bool
+	MFA           bool // sessão autenticada com segundo fator
 }
 
 func (a Actor) IsAdmin() bool { return a.Role == "admin" }

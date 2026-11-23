@@ -25,6 +25,9 @@ const page = (path: string, name: string, load: () => Promise<unknown>, title: s
 export const routes: RouteRecordRaw[] = [
   { path: '/entrar', name: 'login', component: () => import('@/pages/auth/LoginPage.vue'), meta: { title: 'Entrar', public: true } },
   { path: '/cadastro', name: 'register', component: () => import('@/pages/auth/RegisterPage.vue'), meta: { title: 'Criar conta', public: true } },
+  { path: '/esqueci-senha', name: 'forgot-password', component: () => import('@/pages/auth/ForgotPasswordPage.vue'), meta: { title: 'Esqueci minha senha', public: true } },
+  { path: '/redefinir-senha', name: 'reset-password', component: () => import('@/pages/auth/ResetPasswordPage.vue'), meta: { title: 'Nova senha', public: true } },
+  { path: '/verificar-email', name: 'verify-email', component: () => import('@/pages/auth/VerifyEmailPage.vue'), meta: { title: 'Confirmar e-mail', public: true } },
   {
     path: '/',
     component: AppLayout,

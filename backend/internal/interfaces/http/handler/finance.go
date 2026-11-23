@@ -106,7 +106,7 @@ type PayRequest struct {
 //	@Success	200		{object}	PaymentDTO
 //	@Router		/payments/{id}/pay [post]
 func (h *FinanceHandler) MarkPaid(c *gin.Context) {
-	id, ok := paramUUID(c, "id")
+	id, ok := paramID(c)
 	var req PayRequest
 	if !ok || !bind(c, &req) {
 		return
@@ -129,7 +129,7 @@ func (h *FinanceHandler) MarkPaid(c *gin.Context) {
 //	@Success	204
 //	@Router		/payments/{id}/cancel [post]
 func (h *FinanceHandler) CancelPayment(c *gin.Context) {
-	id, ok := paramUUID(c, "id")
+	id, ok := paramID(c)
 	var req ReasonRequest
 	if !ok || !bind(c, &req) {
 		return
@@ -263,7 +263,7 @@ func (h *FinanceHandler) CreateReview(c *gin.Context) {
 //	@Success	200	{object}	Paged[ReviewDTO]
 //	@Router		/users/{id}/reviews [get]
 func (h *FinanceHandler) UserReviews(c *gin.Context) {
-	id, ok := paramUUID(c, "id")
+	id, ok := paramID(c)
 	if !ok {
 		return
 	}

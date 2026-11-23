@@ -14,6 +14,8 @@ export interface User {
   phone?: string
   role: 'admin' | 'contractor' | 'freelancer'
   status: 'active' | 'suspended'
+  email_verified: boolean
+  mfa_enabled: boolean
   last_login_at?: string
   created_at: string
 }
@@ -40,6 +42,7 @@ export interface Me {
   user: User
   freelancer?: FreelancerProfile
   contractor?: ContractorProfile
+  recovery_codes_left: number
 }
 
 export interface Category {

@@ -38,7 +38,15 @@ type User struct {
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
 	DeletedAt    *time.Time `json:"-"`
+
+	EmailVerifiedAt *time.Time
+	TOTPSecret      *string `json:"-"` // cifrado
+	TOTPEnabledAt   *time.Time
+	TOTPLastCounter int64
 }
+
+func (u *User) EmailVerified() bool { return u.EmailVerifiedAt != nil }
+func (u *User) MFAEnabled() bool    { return u.TOTPEnabledAt != nil }
 
 type FreelancerProfile struct {
 	UserID      uuid.UUID
@@ -73,7 +81,26 @@ type RefreshToken struct {
 	RevokedAt  *time.Time
 	ReplacedBy *uuid.UUID
 	UserAgent  *string
+	MFA        bool // sessão aberta com segundo fator
 	CreatedAt  time.Time
+}
+
+// Finalidades dos tokens de uso único.
+const (
+	PurposeEmailVerify   = "email_verify"
+	PurposePasswordReset = "password_reset"
+	PurposeMFALogin      = "mfa_login"
+	PurposeMFARecovery   = "mfa_recovery"
+)
+
+type UserToken struct {
+	ID        uuid.UUID
+	UserID    uuid.UUID
+	Purpose   string
+	TokenHash string
+	ExpiresAt time.Time
+	UsedAt    *time.Time
+	CreatedAt time.Time
 }
 
 type UserFilter struct {
@@ -87,6 +114,8 @@ type UserRepository interface {
 	Create(ctx context.Context, u *User) error
 	ByID(ctx context.Context, id uuid.UUID) (*User, error)
 	ByEmail(ctx context.Context, email string) (*User, error)
+	// Lock lê o usuário com SELECT ... FOR UPDATE (alterações de segurança concorrentes).
+	Lock(ctx context.Context, id uuid.UUID) (*User, error)
 	Update(ctx context.Context, u *User) error
 	List(ctx context.Context, f UserFilter) ([]User, int64, error)
 	AdminExists(ctx context.Context) (bool, error)
@@ -109,6 +138,20 @@ type TokenRepository interface {
 	RevokeAllForUser(ctx context.Context, userID uuid.UUID, at time.Time) error
 }
 
+type UserTokenRepository interface {
+	Create(ctx context.Context, t *UserToken) error
+	// Find devolve um token válido (não usado, não expirado) sem consumi-lo.
+	Find(ctx context.Context, purpose, hash string, now time.Time) (*UserToken, error)
+	// Consume marca como usado de forma atômica: só uma requisição concorrente vence.
+	Consume(ctx context.Context, purpose, hash string, now time.Time) (*UserToken, error)
+	// ConsumeForUser é o Consume restrito a um usuário (códigos de recuperação).
+	ConsumeForUser(ctx context.Context, userID uuid.UUID, purpose, hash string, now time.Time) (*UserToken, error)
+	// Invalidate encerra os tokens ainda válidos de uma finalidade (ex.: link antigo de senha).
+	Invalidate(ctx context.Context, userID uuid.UUID, purpose string, now time.Time) error
+	CountValid(ctx context.Context, userID uuid.UUID, purpose string, now time.Time) (int64, error)
+	LatestCreatedAt(ctx context.Context, userID uuid.UUID, purpose string) (*time.Time, error)
+}
+
 // ---------- regras ----------
 
 var (
@@ -117,6 +160,16 @@ var (
 	ErrEmailTaken         = shared.NewConflict("EMAIL_TAKEN", "Já existe uma conta com este e-mail.")
 	ErrSessionInvalid     = shared.NewUnauthorized("SESSION_INVALID", "Sessão expirada. Entre novamente.")
 	ErrUserNotFound       = shared.NewNotFound("USER_NOT_FOUND", "Usuário não encontrado.")
+	ErrTokenInvalid       = shared.NewValidation("TOKEN_INVALID", "Link inválido ou expirado. Solicite um novo.")
+	ErrMFAInvalid         = shared.NewUnauthorized("MFA_INVALID", "Código inválido. Confira o app autenticador.")
+	ErrMFAChallenge       = shared.NewUnauthorized("MFA_CHALLENGE_EXPIRED", "A verificação expirou. Entre novamente.")
+	ErrMFAAlreadyEnabled  = shared.NewConflict("MFA_ALREADY_ENABLED", "A verificação em duas etapas já está ativa.")
+	ErrMFANotEnabled      = shared.NewBusinessRule("MFA_NOT_ENABLED", "A verificação em duas etapas não está ativa.")
+	ErrMFANotStarted      = shared.NewBusinessRule("MFA_NOT_STARTED", "Gere o QR code antes de confirmar.")
+	ErrTryLater           = shared.NewBusinessRule("TRY_LATER", "Aguarde um minuto antes de pedir outro e-mail.")
+	ErrAlreadyVerified    = shared.NewBusinessRule("EMAIL_ALREADY_VERIFIED", "Seu e-mail já está confirmado.")
+	ErrEmailNotVerified   = shared.NewForbidden("EMAIL_NOT_VERIFIED", "Confirme seu e-mail para continuar. Enviamos um link para sua caixa de entrada.")
+	ErrMFARequired        = shared.NewForbidden("MFA_SETUP_REQUIRED", "Ative a verificação em duas etapas (em Minha conta) para acessar a administração.")
 )
 
 func NormalizeEmail(email string) string { return strings.ToLower(strings.TrimSpace(email)) }

@@ -17,6 +17,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -26,6 +27,7 @@ import (
 	"github.com/golang-migrate/migrate/v4"
 	"github.com/will-ferr/Freela-Eventos/backend/config"
 	"github.com/will-ferr/Freela-Eventos/backend/internal/application/health"
+	appid "github.com/will-ferr/Freela-Eventos/backend/internal/application/identity"
 	"github.com/will-ferr/Freela-Eventos/backend/internal/bootstrap"
 	"github.com/will-ferr/Freela-Eventos/backend/internal/infrastructure/persistence/postgres"
 	"github.com/will-ferr/Freela-Eventos/backend/internal/infrastructure/security"
@@ -59,6 +61,48 @@ type env struct {
 	db     *gorm.DB
 	clock  *clock
 	app    *bootstrap.App
+	mail   *mailbox
+}
+
+// mailbox captura os e-mails enviados (o envio é síncrono nos testes).
+type mailbox struct {
+	mu   sync.Mutex
+	sent []appid.Email
+}
+
+func (m *mailbox) Send(_ context.Context, e appid.Email) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.sent = append(m.sent, e)
+	return nil
+}
+
+func (m *mailbox) to(addr string) []appid.Email {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []appid.Email
+	for _, e := range m.sent {
+		if e.To == addr {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+var linkToken = regexp.MustCompile(`token=([A-Za-z0-9_-]+)`)
+
+// lastToken extrai o token do último link enviado para o endereço.
+func (e *env) lastToken(addr string) string {
+	e.t.Helper()
+	msgs := e.mail.to(addr)
+	if len(msgs) == 0 {
+		e.t.Fatalf("nenhum e-mail para %s", addr)
+	}
+	m := linkToken.FindStringSubmatch(msgs[len(msgs)-1].Text)
+	if m == nil {
+		e.t.Fatalf("e-mail sem link: %s", msgs[len(msgs)-1].Text)
+	}
+	return m[1]
 }
 
 var (
@@ -79,7 +123,7 @@ func dbConfig(t *testing.T) config.DBConfig {
 		MaxOpenConns: 10, MaxIdleConns: 5, ConnMaxLifetime: time.Minute, SlowQuery: time.Second}
 }
 
-func newEnv(t *testing.T) *env {
+func newEnv(t *testing.T, cfgOverrides ...map[string]string) *env {
 	t.Helper()
 	cfg := dbConfig(t)
 	setupOnce.Do(func() {
@@ -105,23 +149,37 @@ func newEnv(t *testing.T) *env {
 	// Cada teste começa com o banco limpo (categorias da migration são mantidas).
 	if err := sharedDB.Exec(`TRUNCATE users, refresh_tokens, freelancer_profiles, contractor_profiles, freelancer_skills,
 		freelancer_experiences, availabilities, establishments, events, opportunities, applications, event_workers,
-		attendances, payments, reviews, notifications, audit_logs RESTART IDENTITY CASCADE`).Error; err != nil {
+		attendances, payments, reviews, notifications, audit_logs, user_tokens RESTART IDENTITY CASCADE`).Error; err != nil {
 		t.Fatal(err)
 	}
 
 	clk := &clock{}
-	app := bootstrap.Build(sharedDB, slog.New(slog.DiscardHandler), bootstrap.Options{
+	mb := &mailbox{}
+	app, err := bootstrap.Build(sharedDB, slog.New(slog.DiscardHandler), bootstrap.Options{
 		JWTSecret: strings.Repeat("s", 32), AccessTTL: 15 * time.Minute, RefreshTTL: 24 * time.Hour,
-		Hasher: security.NewTestHasher(), Now: clk.Now,
+		Hasher: security.NewTestHasher(), Now: clk.Now, Mailer: mb, SyncMail: true,
+		AppURL: "http://app.teste", UploadDir: t.TempDir(),
 	})
-	c, _ := config.Load(config.LookupFromMap(map[string]string{"APP_ENV": "test", "DB_PASSWORD": "x",
-		"JWT_SECRET": strings.Repeat("s", 32), "RATE_LIMIT_ENABLED": "false"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	vars := map[string]string{"APP_ENV": "test", "DB_PASSWORD": "x",
+		"JWT_SECRET": strings.Repeat("s", 32), "RATE_LIMIT_ENABLED": "false"}
+	for _, o := range cfgOverrides {
+		for k, v := range o {
+			vars[k] = v
+		}
+	}
+	c, err := config.Load(config.LookupFromMap(vars))
+	if err != nil {
+		t.Fatal(err)
+	}
 	router, err := httpapi.NewRouter(httpapi.Deps{Config: c, Logger: testLogger(),
 		Metrics: telemetry.NewMetrics(nil), Health: noHealth{}, Tokens: app.Tokens, API: app.Handlers})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &env{t: t, server: router, db: sharedDB, clock: clk, app: app}
+	return &env{t: t, server: router, db: sharedDB, clock: clk, app: app, mail: mb}
 }
 
 type noHealth struct{}
@@ -180,22 +238,42 @@ func (e *env) must(r resp, status int) resp {
 func str(m map[string]any, k string) string { return fmt.Sprint(m[k]) }
 
 type user struct {
-	ID, Token string
-	Cookie    *http.Cookie
+	ID, Email, Token string
+	Cookie           *http.Cookie
 }
 
+// register cria a conta e confirma o e-mail (como a maioria dos fluxos exige).
 func (e *env) register(role, name string) user {
+	e.t.Helper()
+	u := e.registerUnverified(role, name)
+	e.must(e.call("POST", "/auth/verify-email", "", map[string]any{"token": e.lastToken(u.Email)}), 204)
+	return e.refresh(u)
+}
+
+func (e *env) registerUnverified(role, name string) user {
 	e.t.Helper()
 	email := strings.ToLower(strings.ReplaceAll(name, " ", ".")) + "@exemplo.com"
 	r := e.must(e.call("POST", "/auth/register", "", map[string]any{"name": name, "email": email,
-		"password": "senha-segura-1", "role": role}), 200)
-	var cookie *http.Cookie
+		"password": "senha-segura-1", "role": role}), 201)
+	return user{ID: str(r.Body["user"].(map[string]any), "id"), Email: email, Token: str(r.Body, "access_token"),
+		Cookie: refreshCookie(r)}
+}
+
+// refresh renova a sessão (o access token passa a refletir e-mail verificado/MFA).
+func (e *env) refresh(u user) user {
+	e.t.Helper()
+	r := e.must(e.call("POST", "/auth/refresh", "", nil, u.Cookie), 200)
+	u.Token, u.Cookie = str(r.Body, "access_token"), refreshCookie(r)
+	return u
+}
+
+func refreshCookie(r resp) *http.Cookie {
 	for _, c := range r.Cookies {
 		if c.Name == "we_refresh" {
-			cookie = c
+			return c
 		}
 	}
-	return user{ID: str(r.Body["user"].(map[string]any), "id"), Token: str(r.Body, "access_token"), Cookie: cookie}
+	return nil
 }
 
 func (e *env) categoryID() string {

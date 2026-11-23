@@ -25,7 +25,29 @@ type Config struct {
 	Log       LogConfig
 	Telemetry TelemetryConfig
 	Auth      AuthConfig
+	Mail      MailConfig
+	Storage   StorageConfig
+	Redis     RedisConfig
 	Swagger   bool
+	// PublicURL é o endereço do app no navegador (links dos e-mails).
+	PublicURL string
+}
+
+type MailConfig struct {
+	Host     string // vazio = e-mails só registrados no log
+	Port     int
+	Username string
+	Password string
+	From     string
+	TLS      string // none | starttls | tls
+}
+
+type StorageConfig struct {
+	UploadDir string
+}
+
+type RedisConfig struct {
+	URL string // vazio = rate limit em memória
 }
 
 type HTTPConfig struct {
@@ -38,16 +60,19 @@ type HTTPConfig struct {
 }
 
 type DBConfig struct {
-	Host            string
-	Port            int
-	User            string
-	Password        string
-	Name            string
-	SSLMode         string
-	MaxOpenConns    int
-	MaxIdleConns    int
-	ConnMaxLifetime time.Duration
-	SlowQuery       time.Duration
+	Host     string
+	Port     int
+	User     string
+	Password string
+	Name     string
+	SSLMode  string
+	// InsecureInternal permite sslmode=disable em produção quando o banco está na
+	// mesma rede privada do Docker (sem tráfego por rede externa).
+	InsecureInternal bool
+	MaxOpenConns     int
+	MaxIdleConns     int
+	ConnMaxLifetime  time.Duration
+	SlowQuery        time.Duration
 }
 
 // URL retorna a connection string no formato URL, aceita tanto pelo pgx
@@ -73,6 +98,12 @@ type AuthConfig struct {
 	AdminEmail    string
 	AdminPassword string
 	AdminName     string
+	// DataKey cifra segredos TOTP no banco; vazio = derivada do JWT_SECRET.
+	DataKey string
+	// MFARequiredAdmin exige verificação em duas etapas para a área administrativa.
+	MFARequiredAdmin bool
+	// LoginPerMinute limita tentativas de login/cadastro/recuperação por IP.
+	LoginPerMinute int
 }
 
 type CORSConfig struct {
@@ -123,6 +154,8 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 			MaxIdleConns:    r.int("DB_MAX_IDLE_CONNS", 10),
 			ConnMaxLifetime: r.duration("DB_CONN_MAX_LIFETIME", 30*time.Minute),
 			SlowQuery:       r.duration("DB_SLOW_QUERY_THRESHOLD", 200*time.Millisecond),
+
+			InsecureInternal: r.bool("DB_INSECURE_INTERNAL_NETWORK", false),
 		},
 		CORS: CORSConfig{
 			AllowedOrigins: r.list("CORS_ALLOWED_ORIGINS", []string{"http://localhost:5173"}),
@@ -150,8 +183,23 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 			AdminEmail:    r.str("BOOTSTRAP_ADMIN_EMAIL", ""),
 			AdminPassword: r.str("BOOTSTRAP_ADMIN_PASSWORD", ""),
 			AdminName:     r.str("BOOTSTRAP_ADMIN_NAME", "Administrador"),
+
+			DataKey:          r.str("DATA_ENCRYPTION_KEY", ""),
+			MFARequiredAdmin: r.bool("MFA_REQUIRED_ADMIN", false),
+			LoginPerMinute:   r.int("AUTH_RATE_LIMIT_PER_MINUTE", 10),
 		},
-		Swagger: r.bool("SWAGGER_ENABLED", true),
+		Mail: MailConfig{
+			Host:     r.str("SMTP_HOST", ""),
+			Port:     r.int("SMTP_PORT", 587),
+			Username: r.str("SMTP_USERNAME", ""),
+			Password: r.str("SMTP_PASSWORD", ""),
+			From:     r.str("SMTP_FROM", "WorkEvent <nao-responda@workevent.local>"),
+			TLS:      r.str("SMTP_TLS", "starttls"),
+		},
+		Storage:   StorageConfig{UploadDir: r.str("UPLOAD_DIR", "./data/uploads")},
+		Redis:     RedisConfig{URL: r.str("REDIS_URL", "")},
+		Swagger:   r.bool("SWAGGER_ENABLED", true),
+		PublicURL: strings.TrimRight(r.str("APP_PUBLIC_URL", "http://localhost:8000"), "/"),
 	}
 
 	if err := errors.Join(append(r.errs, cfg.validate()...)...); err != nil {
@@ -200,6 +248,20 @@ func (c *Config) validate() []error {
 	if c.Auth.RefreshTTL < time.Hour {
 		add("JWT_REFRESH_TTL deve ser de pelo menos 1h")
 	}
+	if c.Auth.DataKey != "" && len(c.Auth.DataKey) < 32 {
+		add("DATA_ENCRYPTION_KEY deve ter ao menos 32 caracteres")
+	}
+	if c.Auth.LoginPerMinute < 1 {
+		add("AUTH_RATE_LIMIT_PER_MINUTE deve ser positivo")
+	}
+	if u, err := url.Parse(c.PublicURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		add("APP_PUBLIC_URL inválida: %q", c.PublicURL)
+	}
+	switch c.Mail.TLS {
+	case "none", "starttls", "tls":
+	default:
+		add("SMTP_TLS deve ser none, starttls ou tls")
+	}
 	if c.Telemetry.SampleRatio < 0 || c.Telemetry.SampleRatio > 1 {
 		add("OTEL_SAMPLE_RATIO deve estar entre 0 e 1")
 	}
@@ -212,8 +274,17 @@ func (c *Config) validate() []error {
 		if !c.Auth.CookieSecure {
 			add("COOKIE_SECURE=true é obrigatório em produção (cookie de sessão só por HTTPS)")
 		}
-		if c.DB.SSLMode == "disable" {
-			add("DB_SSLMODE=disable não é permitido em produção")
+		if c.DB.SSLMode == "disable" && !c.DB.InsecureInternal {
+			add("DB_SSLMODE=disable não é permitido em produção (use DB_INSECURE_INTERNAL_NETWORK=true só se o banco estiver na rede privada do Docker)")
+		}
+		if !strings.HasPrefix(c.PublicURL, "https://") {
+			add("APP_PUBLIC_URL deve usar https:// em produção")
+		}
+		if c.Mail.Host == "" {
+			add("SMTP_HOST é obrigatório em produção (verificação de e-mail e recuperação de senha)")
+		}
+		if c.Mail.TLS == "none" {
+			add("SMTP_TLS=none não é permitido em produção")
 		}
 	}
 	return errs

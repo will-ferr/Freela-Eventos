@@ -26,19 +26,22 @@ func NewAuthHandler(svc *appid.Service, cookieSecure bool) *AuthHandler {
 }
 
 type UserDTO struct {
-	ID          uuid.UUID  `json:"id"`
-	Email       string     `json:"email"`
-	Name        string     `json:"name"`
-	Phone       string     `json:"phone,omitempty"`
-	Role        string     `json:"role"`
-	Status      string     `json:"status"`
-	LastLoginAt *time.Time `json:"last_login_at,omitempty"`
-	CreatedAt   time.Time  `json:"created_at"`
+	ID            uuid.UUID  `json:"id"`
+	Email         string     `json:"email"`
+	Name          string     `json:"name"`
+	Phone         string     `json:"phone,omitempty"`
+	Role          string     `json:"role"`
+	Status        string     `json:"status"`
+	EmailVerified bool       `json:"email_verified"`
+	MFAEnabled    bool       `json:"mfa_enabled"`
+	LastLoginAt   *time.Time `json:"last_login_at,omitempty"`
+	CreatedAt     time.Time  `json:"created_at"`
 }
 
 func userDTO(u identity.User) UserDTO {
 	return UserDTO{ID: u.ID, Email: u.Email, Name: u.Name, Phone: text.Val(u.Phone), Role: string(u.Role),
-		Status: u.Status, LastLoginAt: u.LastLoginAt, CreatedAt: u.CreatedAt}
+		Status: u.Status, EmailVerified: u.EmailVerified(), MFAEnabled: u.MFAEnabled(), LastLoginAt: u.LastLoginAt,
+		CreatedAt: u.CreatedAt}
 }
 
 type SessionDTO struct {
@@ -49,11 +52,19 @@ type SessionDTO struct {
 }
 
 // setSession devolve o access token no corpo e o refresh token em cookie httpOnly (ADR-0003).
-func (h *AuthHandler) setSession(c *gin.Context, s *appid.Session) {
+func (h *AuthHandler) setSession(c *gin.Context, s *appid.Session, status int) {
+	h.writeCookie(c, s)
+	c.JSON(status, sessionDTO(s))
+}
+
+func (h *AuthHandler) writeCookie(c *gin.Context, s *appid.Session) {
 	c.SetSameSite(http.SameSiteStrictMode)
 	c.SetCookie(refreshCookie, s.RefreshToken, int(time.Until(s.RefreshExpires).Seconds()), refreshPath, "", h.cookieSecure, true)
 	c.Header("Cache-Control", "no-store")
-	c.JSON(http.StatusOK, SessionDTO{AccessToken: s.AccessToken, TokenType: "Bearer", ExpiresIn: s.ExpiresIn, User: userDTO(s.User)})
+}
+
+func sessionDTO(s *appid.Session) SessionDTO {
+	return SessionDTO{AccessToken: s.AccessToken, TokenType: "Bearer", ExpiresIn: s.ExpiresIn, User: userDTO(s.User)}
 }
 
 func (h *AuthHandler) clearCookie(c *gin.Context) {
@@ -76,7 +87,7 @@ type RegisterRequest struct {
 //	@Accept		json
 //	@Produce	json
 //	@Param		body	body		RegisterRequest	true	"dados"
-//	@Success	200		{object}	SessionDTO
+//	@Success	201		{object}	SessionDTO
 //	@Failure	409		{object}	response.ErrorBody
 //	@Failure	422		{object}	response.ErrorBody
 //	@Router		/auth/register [post]
@@ -91,7 +102,13 @@ func (h *AuthHandler) Register(c *gin.Context) {
 		fail(c, err)
 		return
 	}
-	h.setSession(c, s)
+	h.setSession(c, s, http.StatusCreated)
+}
+
+// MFAChallengeDTO é a resposta do login quando a conta usa verificação em duas etapas.
+type MFAChallengeDTO struct {
+	MFARequired bool   `json:"mfa_required" example:"true"`
+	MFAToken    string `json:"mfa_token"`
 }
 
 type LoginRequest struct {
@@ -101,25 +118,31 @@ type LoginRequest struct {
 
 // Login godoc
 //
-//	@Summary	Login
-//	@Tags		auth
-//	@Accept		json
-//	@Produce	json
-//	@Param		body	body		LoginRequest	true	"credenciais"
-//	@Success	200		{object}	SessionDTO
-//	@Failure	401		{object}	response.ErrorBody
-//	@Router		/auth/login [post]
+//	@Summary		Login
+//	@Description	Com verificação em duas etapas ativa, devolve MFAChallengeDTO; complete em /auth/mfa.
+//	@Tags			auth
+//	@Accept			json
+//	@Produce		json
+//	@Param			body	body		LoginRequest	true	"credenciais"
+//	@Success		200		{object}	SessionDTO
+//	@Failure		401		{object}	response.ErrorBody
+//	@Router			/auth/login [post]
 func (h *AuthHandler) Login(c *gin.Context) {
 	var req LoginRequest
 	if !bind(c, &req) {
 		return
 	}
-	s, err := h.svc.Login(c.Request.Context(), req.Email, req.Password, c.Request.UserAgent())
+	r, err := h.svc.Login(c.Request.Context(), req.Email, req.Password, c.Request.UserAgent())
 	if err != nil {
 		fail(c, err)
 		return
 	}
-	h.setSession(c, s)
+	if r.MFAChallenge != "" {
+		c.Header("Cache-Control", "no-store")
+		c.JSON(http.StatusOK, MFAChallengeDTO{MFARequired: true, MFAToken: r.MFAChallenge})
+		return
+	}
+	h.setSession(c, r.Session, http.StatusOK)
 }
 
 // Refresh godoc
@@ -139,7 +162,7 @@ func (h *AuthHandler) Refresh(c *gin.Context) {
 		fail(c, err)
 		return
 	}
-	h.setSession(c, s)
+	h.setSession(c, s, http.StatusOK)
 }
 
 // Logout godoc
@@ -159,9 +182,10 @@ func (h *AuthHandler) Logout(c *gin.Context) {
 }
 
 type MeDTO struct {
-	User       UserDTO        `json:"user"`
-	Freelancer *FreelancerDTO `json:"freelancer,omitempty"`
-	Contractor *ContractorDTO `json:"contractor,omitempty"`
+	User              UserDTO        `json:"user"`
+	Freelancer        *FreelancerDTO `json:"freelancer,omitempty"`
+	Contractor        *ContractorDTO `json:"contractor,omitempty"`
+	RecoveryCodesLeft int64          `json:"recovery_codes_left"`
 }
 
 type FreelancerDTO struct {
@@ -191,7 +215,7 @@ func freelancerDTO(p *identity.FreelancerProfile) *FreelancerDTO {
 }
 
 func meDTO(m *appid.Me) MeDTO {
-	out := MeDTO{User: userDTO(m.User), Freelancer: freelancerDTO(m.Freelancer)}
+	out := MeDTO{User: userDTO(m.User), Freelancer: freelancerDTO(m.Freelancer), RecoveryCodesLeft: m.RecoveryCodesLeft}
 	if p := m.Contractor; p != nil {
 		out.Contractor = &ContractorDTO{CompanyName: text.Val(p.CompanyName), Document: text.Val(p.Document),
 			City: text.Val(p.City), State: text.Val(p.State), RatingAvg: p.RatingAvg, RatingCount: p.RatingCount}

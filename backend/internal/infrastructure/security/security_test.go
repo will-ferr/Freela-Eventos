@@ -7,6 +7,8 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
+
+	"github.com/will-ferr/Freela-Eventos/backend/internal/domain/shared"
 )
 
 func TestPasswordHasher(t *testing.T) {
@@ -25,34 +27,55 @@ func TestTokenRoundTripAndExpiry(t *testing.T) {
 	id := uuid.New()
 	now := time.Now()
 
-	raw, err := iss.Issue(id, "freelancer", now)
+	raw, err := iss.Issue(shared.Actor{UserID: id, Role: "freelancer", EmailVerified: true, MFA: true}, now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	gotID, role, err := iss.Parse(raw)
-	if err != nil || gotID != id || role != "freelancer" {
-		t.Fatalf("parse = %v %v %v", gotID, role, err)
+	a, err := iss.Parse(raw)
+	if err != nil || a.UserID != id || a.Role != "freelancer" || !a.EmailVerified || !a.MFA {
+		t.Fatalf("parse = %+v %v", a, err)
 	}
 
-	expired, _ := iss.Issue(id, "freelancer", now.Add(-time.Hour))
-	if _, _, err := iss.Parse(expired); err == nil {
+	expired, _ := iss.Issue(shared.Actor{UserID: id, Role: "freelancer"}, now.Add(-time.Hour))
+	if _, err := iss.Parse(expired); err == nil {
 		t.Error("token expirado deveria ser recusado")
+	}
+}
+
+func TestStreamTicketIsNotAnAccessToken(t *testing.T) {
+	iss := NewTokenIssuer(strings.Repeat("k", 32), 15*time.Minute)
+	actor := shared.Actor{UserID: uuid.New(), Role: "freelancer"}
+	ticket, _ := iss.IssueStreamTicket(actor, time.Now())
+	access, _ := iss.Issue(shared.Actor{UserID: actor.UserID, Role: actor.Role}, time.Now())
+
+	if _, err := iss.Parse(ticket); err == nil {
+		t.Error("ticket de stream não pode ser usado como access token")
+	}
+	if _, err := iss.ParseStreamTicket(access); err == nil {
+		t.Error("access token não pode abrir o stream (audiences separadas)")
+	}
+	if a, err := iss.ParseStreamTicket(ticket); err != nil || a.UserID != actor.UserID {
+		t.Errorf("ticket válido recusado: %v", err)
+	}
+	old, _ := iss.IssueStreamTicket(actor, time.Now().Add(-2*time.Minute))
+	if _, err := iss.ParseStreamTicket(old); err == nil {
+		t.Error("ticket vale só 1 minuto")
 	}
 }
 
 func TestTokenRejectsTamperingAndAlgSwap(t *testing.T) {
 	iss := NewTokenIssuer(strings.Repeat("k", 32), time.Minute)
 	other := NewTokenIssuer(strings.Repeat("x", 32), time.Minute)
-	forged, _ := other.Issue(uuid.New(), "admin", time.Now())
-	if _, _, err := iss.Parse(forged); err == nil {
+	forged, _ := other.Issue(shared.Actor{UserID: uuid.New(), Role: "admin"}, time.Now())
+	if _, err := iss.Parse(forged); err == nil {
 		t.Error("token assinado com outra chave deveria ser recusado")
 	}
 
 	none := jwt.NewWithClaims(jwt.SigningMethodNone, Claims{Role: "admin", RegisteredClaims: jwt.RegisteredClaims{
-		Subject: uuid.NewString(), Issuer: "workevent", ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour)),
+		Subject: uuid.NewString(), Issuer: "workevent", Audience: jwt.ClaimStrings{"api"}, ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour)),
 	}})
 	raw, _ := none.SignedString(jwt.UnsafeAllowNoneSignatureType)
-	if _, _, err := iss.Parse(raw); err == nil {
+	if _, err := iss.Parse(raw); err == nil {
 		t.Error("alg=none deveria ser recusado")
 	}
 }

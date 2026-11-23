@@ -2,25 +2,23 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { Bell } from 'lucide-vue-next'
+import { useNotificationStream } from '@/composables/useNotificationStream'
 import { platformApi } from '@/services/api'
+import { useToastStore } from '@/stores/toast'
 import type { NotificationItem } from '@/types/domain'
 import { fmtDateTime } from '@/utils/labels'
 
 const router = useRouter()
-const unread = ref(0)
+const toast = useToastStore()
 const open = ref(false)
 const items = ref<NotificationItem[]>([])
 const loading = ref(false)
-let timer: ReturnType<typeof setInterval> | undefined
 
-async function poll() {
-  if (document.visibilityState !== 'visible') return
-  try {
-    unread.value = (await platformApi.unreadCount()).unread
-  } catch {
-    /* falha silenciosa: o sino só não atualiza */
-  }
-}
+// Tempo real: cada notificação nova atualiza o contador, a lista aberta e mostra um aviso.
+const { unread, live } = useNotificationStream((n) => {
+  if (open.value) items.value = [n, ...items.value].slice(0, 8)
+  toast.info(n.title, n.body)
+})
 
 async function toggle() {
   open.value = !open.value
@@ -52,15 +50,8 @@ function onDocClick(e: MouseEvent) {
   if (!(e.target as HTMLElement).closest('[data-bell]')) open.value = false
 }
 
-onMounted(() => {
-  void poll()
-  timer = setInterval(poll, 30_000)
-  document.addEventListener('click', onDocClick)
-})
-onBeforeUnmount(() => {
-  clearInterval(timer)
-  document.removeEventListener('click', onDocClick)
-})
+onMounted(() => document.addEventListener('click', onDocClick))
+onBeforeUnmount(() => document.removeEventListener('click', onDocClick))
 </script>
 
 <template>
@@ -69,6 +60,7 @@ onBeforeUnmount(() => {
       type="button"
       class="relative rounded-lg p-2 text-muted hover:bg-surface-2 hover:text-ink"
       :aria-label="unread ? `Notificações (${unread} não lidas)` : 'Notificações'"
+      :title="live ? 'Notificações em tempo real' : 'Notificações'"
       :aria-expanded="open"
       @click="toggle"
     >
