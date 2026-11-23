@@ -23,6 +23,7 @@ import (
 
 	"github.com/will-ferr/Freela-Eventos/backend/config"
 	"github.com/will-ferr/Freela-Eventos/backend/internal/application/health"
+	"github.com/will-ferr/Freela-Eventos/backend/internal/bootstrap"
 	"github.com/will-ferr/Freela-Eventos/backend/internal/infrastructure/logger"
 	"github.com/will-ferr/Freela-Eventos/backend/internal/infrastructure/persistence/postgres"
 	"github.com/will-ferr/Freela-Eventos/backend/internal/infrastructure/telemetry"
@@ -88,6 +89,15 @@ func run() error {
 
 	limiter := middleware.NewIPRateLimiter(cfg.RateLimit.RPS, cfg.RateLimit.Burst)
 	go limiter.Run(ctx)
+	// Login/cadastro: 10 tentativas por minuto por IP (rajada de 5).
+	authLimiter := middleware.NewIPRateLimiter(10.0/60, 5)
+	go authLimiter.Run(ctx)
+
+	app := bootstrap.Build(db, log, bootstrap.Options{JWTSecret: cfg.Auth.JWTSecret, AccessTTL: cfg.Auth.AccessTTL,
+		RefreshTTL: cfg.Auth.RefreshTTL, CookieSecure: cfg.Auth.CookieSecure})
+	if err := app.EnsureAdmin(ctx, log, cfg.Auth.AdminEmail, cfg.Auth.AdminName, cfg.Auth.AdminPassword); err != nil {
+		return fmt.Errorf("criando administrador inicial: %w", err)
+	}
 
 	router, err := httpapi.NewRouter(httpapi.Deps{
 		Config:      cfg,
@@ -95,6 +105,9 @@ func run() error {
 		Metrics:     metrics,
 		Health:      health.NewService(build, 2*time.Second, log, postgres.NewHealthChecker(db)),
 		RateLimiter: limiter,
+		AuthLimiter: authLimiter,
+		Tokens:      app.Tokens,
+		API:         app.Handlers,
 	})
 	if err != nil {
 		return err

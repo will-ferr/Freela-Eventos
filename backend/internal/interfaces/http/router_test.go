@@ -26,7 +26,7 @@ func (s stubHealth) Readiness(context.Context) health.Report {
 func newTestRouter(t *testing.T, status health.Status, mutate func(*config.Config)) nethttp.Handler {
 	t.Helper()
 	cfg, err := config.Load(config.LookupFromMap(map[string]string{
-		"APP_ENV": "test", "DB_PASSWORD": "x",
+		"APP_ENV": "test", "DB_PASSWORD": "x", "JWT_SECRET": "0123456789abcdef0123456789abcdef",
 	}))
 	if err != nil {
 		t.Fatal(err)

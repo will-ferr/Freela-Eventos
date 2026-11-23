@@ -14,6 +14,20 @@ pagamentos e avaliações.
 | Observabilidade | slog (JSON) · Prometheus · Grafana · OpenTelemetry · Jaeger |
 | Testes | `go test` · testes de integração com PostgreSQL · Vitest · Vue Test Utils |
 
+## Funcionalidades
+
+| Perfil | O que faz |
+|---|---|
+| **Freelancer** | perfil profissional (funções, experiência, disponibilidade semanal), busca de vagas com filtros (cidade, função, valor, data, "cabe na minha agenda"), candidaturas, agenda com check-in/check-out (geolocalização opcional), desistência com 12h de antecedência, extrato de ganhos, avaliações |
+| **Contratante** | estabelecimentos, eventos e vagas, análise de candidatos (nota, histórico), aprovação com controle de vagas e de conflito de horário, escala do evento, confirmação de presença, registro e baixa de pagamentos, relatórios por evento/mês/profissional, avaliações |
+| **Admin** | usuários (suspensão encerra as sessões), categorias de função, painel da plataforma com crescimento mensal, status do sistema |
+| **Todos** | painel por perfil, notificações (candidatura, aprovação, escala, cancelamento, pagamento, avaliação), conta e troca de senha |
+
+Regras que o banco garante mesmo sob concorrência (ver [ADR-0005](docs/adr/0005-integridade-e-concorrencia.md)):
+um freelancer nunca é escalado em dois turnos sobrepostos, uma vaga nunca passa do número
+de posições, uma candidatura por vaga, uma avaliação por trabalho e por lado, auditoria
+imutável.
+
 ## Arquitetura
 
 ```
@@ -30,16 +44,22 @@ pagamentos e avaliações.
   [arquitetura](docs/adr/0001-clean-architecture.md) ·
   [migrations](docs/adr/0002-migrations-sql.md) ·
   [tokens](docs/adr/0003-estrategia-de-tokens.md) ·
-  [observabilidade](docs/adr/0004-observabilidade.md)
+  [observabilidade](docs/adr/0004-observabilidade.md) ·
+  [integridade e concorrência](docs/adr/0005-integridade-e-concorrencia.md)
+- Revisão de segurança: [`docs/seguranca.md`](docs/seguranca.md).
 
 ## Como executar
 
 Pré-requisito: Docker Desktop (ou Docker Engine + Compose v2).
 
 ```bash
-cp .env.example .env          # ajuste POSTGRES_PASSWORD
+cp .env.example .env          # ajuste POSTGRES_PASSWORD e JWT_SECRET (openssl rand -base64 48)
 docker compose up -d --build
 ```
+
+Para ter um administrador, preencha `BOOTSTRAP_ADMIN_EMAIL` e `BOOTSTRAP_ADMIN_PASSWORD` no
+`.env` antes de subir: a API cria a conta se ela ainda não existir. Contratantes e freelancers
+se cadastram pela tela **Criar conta**.
 
 | Serviço | URL |
 |---|---|
@@ -101,9 +121,17 @@ O que já é coberto:
   detalhes internos); request id (inclusive contra log injection); recovery de panic; métricas
   por rota; rate limit por IP; headers de segurança e CORS; readiness com timeout;
   reversibilidade das migrations; constraints do banco; spans SQL sem valores de parâmetros.
-- **Frontend:** normalização de erros da API; `useAsync` (corrida e cancelamento); toasts;
-  tema; página de status (loading, erro, vazio, atualização automática); layout responsivo;
-  captura global de erros.
+- **Regras de negócio (unitários):** conflito de horário, prazos, transições de status, cálculo
+  de valor estimado (hora/diária/fechado), atraso e janela de check-in, cobertura de
+  disponibilidade (inclusive janelas que atravessam a meia-noite), validações.
+- **Fluxos completos (integração, API real + PostgreSQL):** rotação de refresh e detecção de
+  reuso; RBAC; isolamento entre contratantes; privacidade do contato do freelancer;
+  candidatura duplicada; vaga lotada; conflito de agenda; **5 aprovações simultâneas para 1
+  vaga (exatamente 1 vence)**; presença → conclusão → pagamento → avaliações; cancelamento
+  de evento em cascata; desistência reabrindo a vaga; suspensão pelo admin; dashboards.
+- **Frontend:** fila de refresh do token (várias requisições expiradas → um único refresh),
+  guarda de rotas por perfil, normalização de erros da API; `useAsync`; toasts; tema;
+  formatação; layout responsivo; captura global de erros.
 
 ## Estrutura
 
@@ -113,7 +141,8 @@ backend/
   config/                     configuração via ambiente (validada no boot)
   internal/domain/            entidades e regras de negócio (sem frameworks)
   internal/application/       casos de uso
-  internal/infrastructure/    postgres, logger, telemetria
+  internal/infrastructure/    postgres, segurança (bcrypt/JWT), logger, telemetria
+  internal/bootstrap/         composição das dependências + testes de fluxo da API
   internal/interfaces/http/   handlers, middlewares, rotas
   migrations/                 SQL versionado (embutido no binário)
   docs/                       Swagger gerado
@@ -127,10 +156,12 @@ docs/adr/                     decisões arquiteturais
 
 - [x] **Etapa 1 — Fundação:** estrutura, Docker, PostgreSQL, migrations, integração front/back,
   testes e observabilidade
-- [ ] Etapa 2 — Autenticação (JWT + refresh, RBAC, perfis)
-- [ ] Etapa 3 — Freelancers, contratantes, estabelecimentos, categorias e disponibilidade
-- [ ] Etapa 4 — Oportunidades, busca e candidaturas
-- [ ] Etapa 5 — Eventos, agenda, escalas e presença
-- [ ] Etapa 6 — Financeiro e avaliações
-- [ ] Etapa 7 — Dashboards e notificações
-- [ ] Etapa 8 — Hardening, testes E2E e deploy
+- [x] **Etapa 2 — Autenticação:** JWT + refresh rotativo em cookie httpOnly, RBAC, perfis
+- [x] **Etapa 3 — Cadastros:** freelancers, contratantes, estabelecimentos, categorias e disponibilidade
+- [x] **Etapa 4 — Oportunidades:** busca com filtros e candidaturas
+- [x] **Etapa 5 — Operação:** eventos, agenda (mês/semana/dia), escalas e presença
+- [x] **Etapa 6 — Financeiro e avaliações**
+- [x] **Etapa 7 — Dashboards e notificações**
+- [x] **Etapa 8 — Finalização:** testes de fluxo, Swagger, revisão de segurança, Docker
+- [ ] Próximos passos: notificações em tempo real (SSE), envio de e-mail, upload de foto,
+  testes E2E no navegador (Playwright)

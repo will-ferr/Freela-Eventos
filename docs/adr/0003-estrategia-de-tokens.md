@@ -1,6 +1,6 @@
 # ADR-0003 — Access token em memória, refresh token em cookie httpOnly
 
-**Status:** aceito (implementação na Etapa 2) · **Data:** 2026-11-17
+**Status:** aceito e implementado (Etapa 2) · **Data:** 2026-11-17
 
 ## Contexto
 O app é uma SPA usada majoritariamente no celular. Guardar tokens em `localStorage` os expõe

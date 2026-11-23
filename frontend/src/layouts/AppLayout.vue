@@ -1,13 +1,23 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
-import { RouterView, useRoute } from 'vue-router'
-import { Menu, X, Sun, Moon } from 'lucide-vue-next'
+import { RouterView, useRoute, useRouter } from 'vue-router'
+import { LogOut, Menu, X, Sun, Moon } from 'lucide-vue-next'
 import SidebarNav from '@/components/navigation/SidebarNav.vue'
 import BrandLogo from '@/components/navigation/BrandLogo.vue'
+import NotificationBell from '@/components/navigation/NotificationBell.vue'
+import { useAuthStore } from '@/stores/auth'
 import { useThemeStore } from '@/stores/theme'
 
 const theme = useThemeStore()
+const auth = useAuthStore()
 const route = useRoute()
+const router = useRouter()
+const ROLE_LABEL = { admin: 'Administrador', contractor: 'Contratante', freelancer: 'Freelancer' } as const
+
+async function logout() {
+  await auth.logout()
+  router.push({ name: 'login' })
+}
 const drawerOpen = ref(false)
 
 // Fecha o menu mobile ao trocar de rota (inclusive via botão voltar).
@@ -79,6 +89,16 @@ watch(
         >
           <Sun v-if="theme.theme === 'dark'" class="size-5" />
           <Moon v-else class="size-5" />
+        </button>
+        <NotificationBell />
+        <div class="ml-1 hidden items-center gap-2 border-l border-line pl-3 sm:flex">
+          <div class="text-right leading-tight">
+            <p class="max-w-40 truncate text-sm font-medium">{{ auth.user?.name }}</p>
+            <p class="text-xs text-muted">{{ auth.role ? ROLE_LABEL[auth.role] : '' }}</p>
+          </div>
+        </div>
+        <button type="button" class="rounded-lg p-2 text-muted hover:bg-surface-2 hover:text-ink" aria-label="Sair" @click="logout">
+          <LogOut class="size-5" />
         </button>
       </div>
     </header>

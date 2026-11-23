@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"net/http"
 	"slices"
 	"strings"
 	"time"
@@ -45,4 +46,20 @@ func CORS(origins []string) gin.HandlerFunc {
 		cfg.AllowOrigins = origins
 	}
 	return cors.New(cfg)
+}
+
+// BodyLimit recusa corpos maiores que max bytes (a API só recebe JSON pequeno).
+// Content-Length declarado é barrado na hora; corpos sem tamanho (chunked) são
+// cortados pelo MaxBytesReader e o bind devolve PAYLOAD_TOO_LARGE.
+func BodyLimit(max int64) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if c.Request.ContentLength > max {
+			response.AbortWith(c, http.StatusRequestEntityTooLarge, "PAYLOAD_TOO_LARGE", "Corpo da requisição muito grande.")
+			return
+		}
+		if c.Request.Body != nil {
+			c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, max)
+		}
+		c.Next()
+	}
 }

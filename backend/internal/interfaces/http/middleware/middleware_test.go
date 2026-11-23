@@ -3,6 +3,7 @@ package middleware
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -247,5 +248,36 @@ func TestCORS(t *testing.T) {
 	denied := preflight("https://malicioso.com")
 	if denied.Header().Get("Access-Control-Allow-Origin") != "" {
 		t.Error("origem não listada não pode ser liberada")
+	}
+}
+
+func TestBodyLimit(t *testing.T) {
+	r := gin.New()
+	r.Use(BodyLimit(16))
+	r.POST("/x", func(c *gin.Context) {
+		if _, err := io.ReadAll(c.Request.Body); err != nil {
+			c.Status(http.StatusRequestEntityTooLarge)
+			return
+		}
+		c.Status(http.StatusNoContent)
+	})
+
+	send := func(body string, chunked bool) int {
+		req := httptest.NewRequest(http.MethodPost, "/x", strings.NewReader(body))
+		if chunked {
+			req.ContentLength = -1
+		}
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		return w.Code
+	}
+	if got := send(`{"a":1}`, false); got != http.StatusNoContent {
+		t.Errorf("corpo pequeno: %d", got)
+	}
+	if got := send(strings.Repeat("x", 17), false); got != http.StatusRequestEntityTooLarge {
+		t.Errorf("Content-Length acima do limite: %d", got)
+	}
+	if got := send(strings.Repeat("x", 17), true); got != http.StatusRequestEntityTooLarge {
+		t.Errorf("chunked acima do limite: %d", got)
 	}
 }

@@ -7,7 +7,7 @@ import (
 )
 
 func baseEnv() map[string]string {
-	return map[string]string{"DB_PASSWORD": "secret"}
+	return map[string]string{"DB_PASSWORD": "secret", "JWT_SECRET": "0123456789abcdef0123456789abcdef"}
 }
 
 func TestLoad_Defaults(t *testing.T) {
@@ -63,7 +63,7 @@ func TestLoad_ReportsAllErrorsAtOnce(t *testing.T) {
 	if err == nil {
 		t.Fatal("esperava erro de validação")
 	}
-	for _, want := range []string{"HTTP_PORT", "LOG_LEVEL", "HTTP_READ_TIMEOUT", "DB_PASSWORD"} {
+	for _, want := range []string{"HTTP_PORT", "LOG_LEVEL", "HTTP_READ_TIMEOUT", "DB_PASSWORD", "JWT_SECRET"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("erro deveria mencionar %s: %v", want, err)
 		}

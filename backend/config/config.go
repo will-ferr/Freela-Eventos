@@ -24,6 +24,7 @@ type Config struct {
 	RateLimit RateLimitConfig
 	Log       LogConfig
 	Telemetry TelemetryConfig
+	Auth      AuthConfig
 	Swagger   bool
 }
 
@@ -62,6 +63,16 @@ func (d DBConfig) URL() string {
 	q.Set("sslmode", d.SSLMode)
 	u.RawQuery = q.Encode()
 	return u.String()
+}
+
+type AuthConfig struct {
+	JWTSecret     string
+	AccessTTL     time.Duration
+	RefreshTTL    time.Duration
+	CookieSecure  bool
+	AdminEmail    string
+	AdminPassword string
+	AdminName     string
 }
 
 type CORSConfig struct {
@@ -131,6 +142,15 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 			OTLPEndpoint:   r.str("OTEL_EXPORTER_OTLP_ENDPOINT", "localhost:4318"),
 			SampleRatio:    r.float("OTEL_SAMPLE_RATIO", 1.0),
 		},
+		Auth: AuthConfig{
+			JWTSecret:     r.str("JWT_SECRET", ""),
+			AccessTTL:     r.duration("JWT_ACCESS_TTL", 15*time.Minute),
+			RefreshTTL:    r.duration("JWT_REFRESH_TTL", 7*24*time.Hour),
+			CookieSecure:  r.bool("COOKIE_SECURE", false),
+			AdminEmail:    r.str("BOOTSTRAP_ADMIN_EMAIL", ""),
+			AdminPassword: r.str("BOOTSTRAP_ADMIN_PASSWORD", ""),
+			AdminName:     r.str("BOOTSTRAP_ADMIN_NAME", "Administrador"),
+		},
 		Swagger: r.bool("SWAGGER_ENABLED", true),
 	}
 
@@ -171,6 +191,15 @@ func (c *Config) validate() []error {
 	if c.RateLimit.Enabled && (c.RateLimit.RPS <= 0 || c.RateLimit.Burst <= 0) {
 		add("RATE_LIMIT_RPS e RATE_LIMIT_BURST devem ser positivos")
 	}
+	if len(c.Auth.JWTSecret) < 32 {
+		add("JWT_SECRET é obrigatório e deve ter ao menos 32 caracteres")
+	}
+	if c.Auth.AccessTTL < time.Minute || c.Auth.AccessTTL > time.Hour {
+		add("JWT_ACCESS_TTL deve ficar entre 1m e 1h")
+	}
+	if c.Auth.RefreshTTL < time.Hour {
+		add("JWT_REFRESH_TTL deve ser de pelo menos 1h")
+	}
 	if c.Telemetry.SampleRatio < 0 || c.Telemetry.SampleRatio > 1 {
 		add("OTEL_SAMPLE_RATIO deve estar entre 0 e 1")
 	}
@@ -179,6 +208,9 @@ func (c *Config) validate() []error {
 			if o == "*" {
 				add("CORS_ALLOWED_ORIGINS não pode conter '*' em produção")
 			}
+		}
+		if !c.Auth.CookieSecure {
+			add("COOKIE_SECURE=true é obrigatório em produção (cookie de sessão só por HTTPS)")
 		}
 		if c.DB.SSLMode == "disable" {
 			add("DB_SSLMODE=disable não é permitido em produção")

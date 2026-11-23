@@ -19,8 +19,10 @@ import (
 )
 
 const (
-	APIPrefix  = "/api/v1"
-	docsPrefix = APIPrefix + "/docs"
+	APIPrefix = "/api/v1"
+	// MaxBodyBytes limita o corpo das requisições (só JSON pequeno; sem upload).
+	MaxBodyBytes = 1 << 20
+	docsPrefix   = APIPrefix + "/docs"
 )
 
 type Deps struct {
@@ -29,6 +31,19 @@ type Deps struct {
 	Metrics     *telemetry.Metrics
 	Health      handler.ReadinessChecker
 	RateLimiter *middleware.IPRateLimiter
+	// AuthLimiter é mais restrito: protege login/cadastro contra força bruta.
+	AuthLimiter *middleware.IPRateLimiter
+	Tokens      middleware.TokenParser
+	API         *APIHandlers // nil nos testes que só exercitam a fundação
+}
+
+// APIHandlers agrupa os handlers de negócio (etapas 2 a 7).
+type APIHandlers struct {
+	Auth     *handler.AuthHandler
+	Catalog  *handler.CatalogHandler
+	Staffing *handler.StaffingHandler
+	Finance  *handler.FinanceHandler
+	Platform *handler.PlatformHandler
 }
 
 func NewRouter(d Deps) (*gin.Engine, error) {
@@ -63,6 +78,7 @@ func NewRouter(d Deps) (*gin.Engine, error) {
 		middleware.Recovery(d.Logger, d.Metrics),
 		middleware.SecurityHeaders(docsPrefix),
 		middleware.CORS(d.Config.CORS.AllowedOrigins),
+		middleware.BodyLimit(MaxBodyBytes),
 	)
 
 	// /metrics fica fora de /api: o Nginx só expõe /api publicamente, então o
@@ -78,6 +94,10 @@ func NewRouter(d Deps) (*gin.Engine, error) {
 	api.GET("/health/live", healthH.Live)
 	api.GET("/health/ready", healthH.Ready)
 
+	if d.API != nil {
+		registerAPI(api, d)
+	}
+
 	if d.Config.Swagger {
 		api.GET("/docs/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
 	}
@@ -90,4 +110,97 @@ func NewRouter(d Deps) (*gin.Engine, error) {
 	})
 
 	return r, nil
+}
+
+func registerAPI(api *gin.RouterGroup, d Deps) {
+	h := d.API
+	const (
+		admin      = "admin"
+		contractor = "contractor"
+		freelancer = "freelancer"
+	)
+	role := middleware.RequireRole
+
+	auth := api.Group("/auth")
+	// Limite estrito só onde há senha (força bruta). /refresh roda a cada carregamento
+	// do app e já é protegido por token opaco + detecção de reuso + limite global.
+	credentials := []gin.HandlerFunc{}
+	if d.AuthLimiter != nil && d.Config.RateLimit.Enabled {
+		credentials = append(credentials, middleware.RateLimit(d.AuthLimiter, d.Metrics.RateLimited.Inc))
+	}
+	auth.POST("/register", append(credentials, h.Auth.Register)...)
+	auth.POST("/login", append(credentials, h.Auth.Login)...)
+	auth.POST("/refresh", h.Auth.Refresh)
+	auth.POST("/logout", h.Auth.Logout)
+
+	p := api.Group("", middleware.RequireAuth(d.Tokens))
+
+	// Conta (todos os perfis)
+	p.GET("/me", h.Auth.Me)
+	p.PUT("/me", h.Auth.UpdateMe)
+	p.POST("/me/password", h.Auth.ChangePassword)
+	p.GET("/categories", h.Catalog.Categories)
+	p.GET("/dashboard", h.Platform.Dashboard)
+	p.GET("/notifications", h.Platform.Notifications)
+	p.GET("/notifications/unread-count", h.Platform.UnreadCount)
+	p.POST("/notifications/read", h.Platform.MarkRead)
+	p.GET("/users/:id/reviews", h.Finance.UserReviews)
+	p.POST("/reviews", role(contractor, freelancer), h.Finance.CreateReview)
+	p.GET("/me/pending-reviews", role(contractor, freelancer), h.Finance.PendingReviews)
+	p.GET("/schedule", role(contractor, freelancer, admin), h.Staffing.Schedule)
+	p.GET("/payments", h.Finance.ListPayments)
+	p.GET("/finance/report", role(contractor, freelancer, admin), h.Finance.Report)
+	p.GET("/opportunities", h.Staffing.SearchOpportunities)
+	p.GET("/opportunities/:id", h.Staffing.GetOpportunity)
+	p.GET("/freelancers/:id", role(contractor, admin, freelancer), h.Catalog.FreelancerProfile)
+	p.POST("/workers/:id/cancel", role(contractor, freelancer, admin), h.Staffing.CancelWorker)
+
+	// Freelancer
+	f := p.Group("", role(freelancer))
+	f.GET("/me/professional", h.Catalog.MyProfessional)
+	f.PUT("/me/skills", h.Catalog.SetSkills)
+	f.POST("/me/experiences", h.Catalog.AddExperience)
+	f.DELETE("/me/experiences/:id", h.Catalog.DeleteExperience)
+	f.PUT("/me/availability", h.Catalog.SetAvailability)
+	f.GET("/me/applications", h.Staffing.MyApplications)
+	f.POST("/opportunities/:id/applications", h.Staffing.Apply)
+	f.POST("/applications/:id/withdraw", h.Staffing.Withdraw)
+	f.POST("/workers/:id/check-in", h.Staffing.CheckIn)
+	f.POST("/workers/:id/check-out", h.Staffing.CheckOut)
+
+	// Contratante (admin também acessa para suporte)
+	c := p.Group("", role(contractor, admin))
+	c.GET("/establishments", h.Catalog.ListEstablishments)
+	c.GET("/establishments/:id", h.Catalog.GetEstablishment)
+	c.GET("/events", h.Staffing.ListEvents)
+	c.GET("/events/:id", h.Staffing.GetEvent)
+	c.GET("/events/:id/roster", h.Staffing.Roster)
+	c.GET("/opportunities/:id/applications", h.Staffing.OpportunityApplications)
+
+	// Escrita: só contratante (regra: apenas contratantes publicam oportunidades)
+	w := p.Group("", role(contractor))
+	w.POST("/establishments", h.Catalog.CreateEstablishment)
+	w.PUT("/establishments/:id", h.Catalog.UpdateEstablishment)
+	w.DELETE("/establishments/:id", h.Catalog.DeleteEstablishment)
+	w.POST("/events", h.Staffing.CreateEvent)
+	w.PUT("/events/:id", h.Staffing.UpdateEvent)
+	w.POST("/events/:id/cancel", h.Staffing.CancelEvent)
+	w.POST("/events/:id/start", h.Staffing.StartEvent)
+	w.POST("/events/:id/complete", h.Staffing.CompleteEvent)
+	w.POST("/opportunities", h.Staffing.CreateOpportunity)
+	w.PUT("/opportunities/:id", h.Staffing.UpdateOpportunity)
+	w.POST("/opportunities/:id/cancel", h.Staffing.CancelOpportunity)
+	w.POST("/applications/:id/approve", h.Staffing.Approve)
+	w.POST("/applications/:id/reject", h.Staffing.Reject)
+	w.PUT("/workers/:id/attendance", h.Staffing.ConfirmAttendance)
+	w.POST("/payments", h.Finance.RegisterPayment)
+	w.POST("/payments/:id/pay", h.Finance.MarkPaid)
+	w.POST("/payments/:id/cancel", h.Finance.CancelPayment)
+
+	// Administração
+	a := p.Group("/admin", role(admin))
+	a.GET("/users", h.Platform.ListUsers)
+	a.POST("/users/:id/status", h.Platform.SetUserStatus)
+	a.POST("/categories", h.Catalog.CreateCategory)
+	a.PUT("/categories/:id", h.Catalog.UpdateCategory)
 }
