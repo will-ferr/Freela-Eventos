@@ -73,6 +73,22 @@ type Event struct {
 	DeletedAt       *time.Time
 }
 
+// EventSummary é o evento com o resumo da equipe (listagens do contratante).
+type EventSummary struct {
+	Event
+	EstablishmentName   string
+	Slots               int
+	FilledSlots         int
+	PendingApplications int
+}
+
+// Janela de tempo das listagens de eventos.
+const (
+	WhenAll      = ""
+	WhenUpcoming = "upcoming" // ainda não terminou
+	WhenPast     = "past"
+)
+
 type Opportunity struct {
 	ID                  uuid.UUID
 	EventID             uuid.UUID
@@ -225,7 +241,7 @@ type EventRepository interface {
 	ByID(ctx context.Context, id uuid.UUID) (*Event, error)
 	Update(ctx context.Context, e *Event) error
 	ContractorOf(ctx context.Context, eventID uuid.UUID) (uuid.UUID, error)
-	List(ctx context.Context, contractorID *uuid.UUID, establishmentID *uuid.UUID, page shared.Page) ([]Event, int64, error)
+	List(ctx context.Context, contractorID *uuid.UUID, establishmentID *uuid.UUID, when string, now time.Time, page shared.Page) ([]EventSummary, int64, error)
 }
 
 type OpportunityRepository interface {

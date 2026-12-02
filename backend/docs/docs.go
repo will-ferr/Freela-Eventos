@@ -734,13 +734,19 @@ const docTemplate = `{
                         "description": "filtrar por estabelecimento",
                         "name": "establishment_id",
                         "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "upcoming (ainda não terminou) ou past",
+                        "name": "when",
+                        "in": "query"
                     }
                 ],
                 "responses": {
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/handler.Paged-handler_EventDTO"
+                            "$ref": "#/definitions/handler.Paged-handler_EventListItemDTO"
                         }
                     }
                 },
@@ -2853,6 +2859,50 @@ const docTemplate = `{
                 }
             }
         },
+        "handler.EventListItemDTO": {
+            "type": "object",
+            "properties": {
+                "cancel_reason": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "ends_at": {
+                    "type": "string"
+                },
+                "establishment_id": {
+                    "type": "string"
+                },
+                "establishment_name": {
+                    "type": "string"
+                },
+                "filled_slots": {
+                    "type": "integer"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "pending_applications": {
+                    "type": "integer"
+                },
+                "slots": {
+                    "type": "integer"
+                },
+                "starts_at": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                }
+            }
+        },
         "handler.EventRequest": {
             "type": "object",
             "required": [
@@ -3323,13 +3373,13 @@ const docTemplate = `{
                 }
             }
         },
-        "handler.Paged-handler_EventDTO": {
+        "handler.Paged-handler_EventListItemDTO": {
             "type": "object",
             "properties": {
                 "items": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/handler.EventDTO"
+                        "$ref": "#/definitions/handler.EventListItemDTO"
                     }
                 },
                 "limit": {

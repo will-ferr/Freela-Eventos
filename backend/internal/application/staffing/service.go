@@ -175,12 +175,15 @@ func (s *Service) GetEvent(ctx context.Context, actor shared.Actor, id uuid.UUID
 	return &EventDetail{Event: *ev, Opportunities: views}, nil
 }
 
-func (s *Service) ListEvents(ctx context.Context, actor shared.Actor, establishmentID *uuid.UUID, page shared.Page) ([]domain.Event, int64, error) {
+func (s *Service) ListEvents(ctx context.Context, actor shared.Actor, establishmentID *uuid.UUID, when string, page shared.Page) ([]domain.EventSummary, int64, error) {
 	var owner *uuid.UUID
 	if !actor.IsAdmin() {
 		owner = &actor.UserID
 	}
-	return s.Events.List(ctx, owner, establishmentID, page)
+	if when != domain.WhenAll && when != domain.WhenUpcoming && when != domain.WhenPast {
+		return nil, 0, invalid("when", "use upcoming ou past")
+	}
+	return s.Events.List(ctx, owner, establishmentID, when, s.Now(), page)
 }
 
 // CancelEvent cancela o evento e, em cascata, vagas, candidaturas pendentes e escalas.

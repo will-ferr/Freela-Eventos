@@ -7,6 +7,7 @@ import type {
   Dashboard,
   Establishment,
   EventItem,
+  EventListItem,
   Experience,
   FreelancerPublic,
   Me,
@@ -86,7 +87,7 @@ export interface OpportunityInput {
 }
 
 export const eventsApi = {
-  list: (q: Query = {}) => data<Paged<EventItem>>(http.get('/events', { params: clean(q) })),
+  list: (q: Query = {}) => data<Paged<EventListItem>>(http.get('/events', { params: clean(q) })),
   get: (id: string) => data<{ event: EventItem; opportunities: Opportunity[] }>(http.get(`/events/${id}`)),
   create: (body: { establishment_id: string; name: string; description?: string; starts_at: string; ends_at: string }) =>
     data<EventItem>(http.post('/events', body)),

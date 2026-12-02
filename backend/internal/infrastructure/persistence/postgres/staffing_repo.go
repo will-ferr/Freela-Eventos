@@ -43,7 +43,7 @@ func (r *EventRepo) ContractorOf(ctx context.Context, eventID uuid.UUID) (uuid.U
 	return row.ContractorID, err
 }
 
-func (r *EventRepo) List(ctx context.Context, contractorID, establishmentID *uuid.UUID, page shared.Page) ([]staffing.Event, int64, error) {
+func (r *EventRepo) List(ctx context.Context, contractorID, establishmentID *uuid.UUID, when string, now time.Time, page shared.Page) ([]staffing.EventSummary, int64, error) {
 	// Sem Select("e.*") antes do Count: o GORM geraria COUNT("e"."*"), SQL inválido.
 	q := r.conn(ctx).Table("events e").
 		Joins("JOIN establishments es ON es.id = e.establishment_id").Where("e.deleted_at IS NULL")
@@ -53,13 +53,27 @@ func (r *EventRepo) List(ctx context.Context, contractorID, establishmentID *uui
 	if establishmentID != nil {
 		q = q.Where("e.establishment_id = ?", *establishmentID)
 	}
+	order := "e.starts_at DESC"
+	switch when {
+	case staffing.WhenUpcoming:
+		q, order = q.Where("e.ends_at >= ?", now), "e.starts_at ASC" // o mais próximo primeiro
+	case staffing.WhenPast:
+		q = q.Where("e.ends_at < ?", now)
+	}
 	var total int64
 	if err := q.Count(&total).Error; err != nil {
 		return nil, 0, err
 	}
 	p := page.Normalize()
-	var out []staffing.Event
-	return out, total, q.Select("e.*").Order("e.starts_at DESC").Limit(p.Limit).Offset(p.Offset).Find(&out).Error
+	var out []staffing.EventSummary
+	return out, total, q.Select(`e.*, es.name AS establishment_name,
+		COALESCE((SELECT sum(o.slots) FROM opportunities o
+			WHERE o.event_id = e.id AND o.deleted_at IS NULL AND o.status <> 'cancelled'), 0) AS slots,
+		(SELECT count(*) FROM event_workers w JOIN opportunities o ON o.id = w.opportunity_id
+			WHERE o.event_id = e.id AND w.status IN ('confirmed', 'completed')) AS filled_slots,
+		(SELECT count(*) FROM applications a JOIN opportunities o ON o.id = a.opportunity_id
+			WHERE o.event_id = e.id AND a.status = 'pending') AS pending_applications`).
+		Order(order).Limit(p.Limit).Offset(p.Offset).Find(&out).Error
 }
 
 // ---------- oportunidades ----------

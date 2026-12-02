@@ -732,4 +732,18 @@ func TestEvents_ListIsScopedAndPaginated(t *testing.T) {
 	if r := e.must(e.call("GET", "/events", other.Token, nil), 200).Body; r["total"] != float64(0) {
 		t.Errorf("outro contratante não vê eventos alheios: %v", r)
 	}
+
+	// Resumo da equipe: posições, preenchidas e candidaturas esperando decisão.
+	e.must(e.call("POST", "/opportunities/"+s.opp+"/applications", s.f1.Token, map[string]any{}), 201)
+	item := e.must(e.call("GET", "/events?when=upcoming", s.contractor.Token, nil), 200).Body["items"].([]any)[0].(map[string]any)
+	if item["slots"] != float64(1) || item["filled_slots"] != float64(0) || item["pending_applications"] != float64(1) ||
+		item["establishment_name"] == "" {
+		t.Errorf("resumo do evento: %v", item)
+	}
+	if r := e.must(e.call("GET", "/events?when=past", s.contractor.Token, nil), 200).Body; r["total"] != float64(0) {
+		t.Errorf("evento futuro não aparece em 'past': %v", r)
+	}
+	if r := e.call("GET", "/events?when=ontem", s.contractor.Token, nil); r.Status != 422 {
+		t.Errorf("filtro inválido: %d", r.Status)
+	}
 }

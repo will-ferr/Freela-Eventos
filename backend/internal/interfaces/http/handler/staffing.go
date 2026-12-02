@@ -44,6 +44,20 @@ type EventDTO struct {
 	CreatedAt       time.Time `json:"created_at"`
 }
 
+// EventListItemDTO é o evento com o resumo da equipe (listagem).
+type EventListItemDTO struct {
+	EventDTO
+	EstablishmentName   string `json:"establishment_name"`
+	Slots               int    `json:"slots"`
+	FilledSlots         int    `json:"filled_slots"`
+	PendingApplications int    `json:"pending_applications"`
+}
+
+func eventListItemDTO(e staffing.EventSummary) EventListItemDTO {
+	return EventListItemDTO{EventDTO: eventDTO(e.Event), EstablishmentName: e.EstablishmentName, Slots: e.Slots,
+		FilledSlots: e.FilledSlots, PendingApplications: e.PendingApplications}
+}
+
 func eventDTO(e staffing.Event) EventDTO {
 	return EventDTO{ID: e.ID, EstablishmentID: e.EstablishmentID, Name: e.Name, Description: text.Val(e.Description),
 		StartsAt: e.StartsAt, EndsAt: e.EndsAt, Status: e.Status, CancelReason: text.Val(e.CancelReason), CreatedAt: e.CreatedAt}
@@ -59,16 +73,17 @@ func (r EventRequest) input() appst.EventInput {
 //	@Tags		eventos
 //	@Security	BearerAuth
 //	@Param		establishment_id	query		string	false	"filtrar por estabelecimento"
-//	@Success	200					{object}	Paged[EventDTO]
+//	@Param		when				query		string	false	"upcoming (ainda não terminou) ou past"
+//	@Success	200					{object}	Paged[EventListItemDTO]
 //	@Router		/events [get]
 func (h *StaffingHandler) ListEvents(c *gin.Context) {
 	p := page(c)
-	items, total, err := h.svc.ListEvents(c.Request.Context(), middleware.Actor(c), queryUUID(c, "establishment_id"), p)
+	items, total, err := h.svc.ListEvents(c.Request.Context(), middleware.Actor(c), queryUUID(c, "establishment_id"), c.Query("when"), p)
 	if err != nil {
 		fail(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, paged(mapSlice(items, eventDTO), total, p))
+	c.JSON(http.StatusOK, paged(mapSlice(items, eventListItemDTO), total, p))
 }
 
 // CreateEvent godoc

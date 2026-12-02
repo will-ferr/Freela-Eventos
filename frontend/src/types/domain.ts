@@ -119,6 +119,14 @@ export interface EventItem {
   created_at: string
 }
 
+/** Evento na listagem, com o resumo da equipe. */
+export interface EventListItem extends EventItem {
+  establishment_name: string
+  slots: number
+  filled_slots: number
+  pending_applications: number
+}
+
 export type OpportunityStatus = 'open' | 'under_review' | 'filled' | 'in_progress' | 'completed' | 'cancelled'
 export type PayType = 'hourly' | 'daily' | 'fixed'
 

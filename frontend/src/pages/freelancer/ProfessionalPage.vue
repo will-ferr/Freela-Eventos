@@ -98,13 +98,15 @@ async function removeExperience(id: string) {
             <button type="button" class="text-muted hover:text-danger" :aria-label="`Remover ${catName(s.category_id)}`" @click="skills.splice(i, 1)"><Trash2 class="size-4" /></button>
           </li>
         </ul>
-        <div class="mt-3 flex flex-col gap-2 sm:flex-row">
-          <select v-model="newSkill" class="h-10 flex-1 rounded-lg border border-line bg-surface px-3 text-sm" aria-label="Adicionar função">
+        <div class="mt-3 flex gap-2">
+          <select v-model="newSkill" class="h-10 min-w-0 flex-1 rounded-lg border border-line bg-surface px-3 text-sm" aria-label="Adicionar função">
             <option value="">Adicionar função…</option>
             <option v-for="c in available" :key="c.id" :value="c.id">{{ c.name }}</option>
           </select>
-          <BaseButton variant="secondary" :disabled="!newSkill" @click="addSkill"><Plus class="size-4" /> Adicionar</BaseButton>
-          <BaseButton :loading="saving === 'skills'" @click="save('skills')">Salvar funções</BaseButton>
+          <BaseButton variant="secondary" :disabled="!newSkill" aria-label="Adicionar função" @click="addSkill"><Plus class="size-4" /><span class="hidden sm:inline">Adicionar</span></BaseButton>
+        </div>
+        <div class="mt-4 flex justify-end border-t border-line pt-4">
+          <BaseButton class="w-full sm:w-auto" :loading="saving === 'skills'" @click="save('skills')">Salvar funções</BaseButton>
         </div>
       </BaseCard>
 
@@ -117,11 +119,14 @@ async function removeExperience(id: string) {
             <input v-model="s.start_time" type="time" class="h-9 rounded-lg border border-line bg-surface px-2" aria-label="Início" />
             <input v-model="s.end_time" type="time" class="h-9 rounded-lg border border-line bg-surface px-2" aria-label="Fim" />
             <button type="button" class="text-muted hover:text-danger" aria-label="Remover horário" @click="slots.splice(i, 1)"><Trash2 class="size-4" /></button>
+            <p v-if="s.end_time && s.start_time && s.end_time <= s.start_time" class="col-span-4 -mt-1 text-xs text-muted">
+              Termina no dia seguinte ({{ WEEKDAYS[(s.weekday + 1) % 7] }}) às {{ s.end_time }}.
+            </p>
           </li>
         </ul>
-        <div class="mt-3 flex gap-2">
-          <BaseButton variant="secondary" @click="slots.push({ weekday: 5, start_time: '18:00', end_time: '02:00' })"><Plus class="size-4" /> Horário</BaseButton>
-          <BaseButton :loading="saving === 'availability'" @click="save('availability')">Salvar disponibilidade</BaseButton>
+        <BaseButton class="mt-3" variant="secondary" @click="slots.push({ weekday: 5, start_time: '18:00', end_time: '02:00' })"><Plus class="size-4" /> Adicionar horário</BaseButton>
+        <div class="mt-4 flex justify-end border-t border-line pt-4">
+          <BaseButton class="w-full sm:w-auto" :loading="saving === 'availability'" @click="save('availability')">Salvar disponibilidade</BaseButton>
         </div>
       </BaseCard>
 
