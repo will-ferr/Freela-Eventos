@@ -69,6 +69,9 @@ pagamentos e avaliações, próximos eventos com vagas e candidaturas):
 docker compose run --rm --entrypoint /app/seed backend   # ou: make seed
 ```
 
+Rodar de novo é seguro: se os eventos de demonstração já passaram, o seed cria uma nova
+leva de eventos futuros (com vagas e candidaturas) — a demo nunca fica "vazia".
+
 Todas as contas usam a senha `Demo12345`: `contratante@demo.workevent.local`,
 `ana.bartender@demo.workevent.local`, `bruno.garcom@…`, `carla.seguranca@…`, `diego.barback@…`.
 
@@ -158,6 +161,11 @@ O que já é coberto:
   expiração, sessões encerradas); 2FA (anti-replay, códigos de recuperação, admin
   bloqueado sem 2FA); upload de foto (re-codificação, path traversal); **notificação
   chegando pelo stream SSE**.
+- **Acessibilidade (axe-core, WCAG 2.1 AA):** login, cadastro, painéis, busca, detalhe da
+  vaga, agenda, perfil, conta, eventos, candidatos, financeiro e diálogos — nos temas claro
+  e escuro. Qualquer violação séria quebra o CI.
+- **Performance:** orçamento de bundle no CI (JS inicial ≤ 110 KB gzip; hoje ~83 KB).
+  Lighthouse na tela de login: 98/100/100/100 (celular) e 100/100/100/100 (desktop).
 - **E2E (Playwright, navegador real):** contratação completa com dois navegadores e aviso em
   tempo real; recuperação de senha pelo e-mail (Mailpit); ativação de 2FA e login com
   código de recuperação; navegação no celular sem rolagem horizontal.

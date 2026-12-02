@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import QRCode from 'qrcode'
 import { Copy, MailWarning, ShieldCheck, ShieldOff } from 'lucide-vue-next'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
@@ -57,7 +56,9 @@ async function generate() {
     const s = await securityApi.mfaSetup(password.value)
     password.value = ''
     secret.value = s.secret
-    qr.value = await QRCode.toDataURL(s.otpauth_uri, { margin: 1, width: 220 })
+    // A biblioteca de QR code só é baixada aqui (quase ninguém abre esta etapa).
+    const { toDataURL } = await import('qrcode')
+    qr.value = await toDataURL(s.otpauth_uri, { margin: 1, width: 220 })
     step.value = 'scan'
   } catch (e) {
     const err = toApiError(e)
@@ -140,7 +141,7 @@ function openAction(a: 'disable' | 'regenerate') {
     <div class="space-y-5">
       <div class="flex flex-wrap items-start justify-between gap-3">
         <div class="flex items-start gap-3">
-          <MailWarning v-if="!user.email_verified" class="mt-0.5 size-5 text-brand" aria-hidden="true" />
+          <MailWarning v-if="!user.email_verified" class="mt-0.5 size-5 text-brand-strong" aria-hidden="true" />
           <ShieldCheck v-else class="mt-0.5 size-5 text-success" aria-hidden="true" />
           <div>
             <p class="text-sm font-medium">E-mail {{ user.email_verified ? 'confirmado' : 'não confirmado' }}</p>

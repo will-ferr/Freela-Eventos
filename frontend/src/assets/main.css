@@ -17,7 +17,10 @@
   --ink: #0f172a;
   --muted: #5b6474;
   --brand: #d97706;
-  --brand-ink: #ffffff;
+  /* Texto sobre o âmbar: escuro (6,4:1). Branco teria só 3,2:1 — reprova no WCAG AA. */
+  --brand-ink: #1c1917;
+  /* Âmbar para TEXTO sobre fundo claro (links, rótulos): 5:1 sobre branco. */
+  --brand-strong: #b45309;
   --brand-soft: #fef3c7;
   --success: #15803d;
   --success-soft: #dcfce7;
@@ -39,6 +42,7 @@
   --muted: #94a3b8;
   --brand: #f59e0b;
   --brand-ink: #111827;
+  --brand-strong: #fbbf24;
   --brand-soft: #3a2a0b;
   --success: #4ade80;
   --success-soft: #0f2e1c;
@@ -61,6 +65,7 @@
   --color-muted: var(--muted);
   --color-brand: var(--brand);
   --color-brand-ink: var(--brand-ink);
+  --color-brand-strong: var(--brand-strong);
   --color-brand-soft: var(--brand-soft);
   --color-success: var(--success);
   --color-success-soft: var(--success-soft);
@@ -85,6 +90,11 @@
   }
   :focus-visible {
     @apply outline-2 outline-offset-2 outline-brand;
+  }
+  /* Link no meio de um texto não pode depender só da cor (WCAG 1.4.1): sublinhado. */
+  p a:not([class*='inline-flex']):not([class*='rounded']) {
+    text-decoration: underline;
+    text-underline-offset: 2px;
   }
 }
 

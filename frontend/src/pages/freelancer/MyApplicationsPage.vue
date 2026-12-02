@@ -10,18 +10,20 @@ import EmptyState from '@/components/ui/EmptyState.vue'
 import ErrorState from '@/components/ui/ErrorState.vue'
 import SkeletonBlock from '@/components/ui/SkeletonBlock.vue'
 import { useAsync } from '@/composables/useAsync'
+import { useConfirm } from '@/composables/useConfirm'
 import { applicationsApi } from '@/services/api'
 import { useToastStore } from '@/stores/toast'
 import { toApiError } from '@/utils/apiError'
 import { APPLICATION_STATUS, fmtDate, fmtShift } from '@/utils/labels'
 
 const toast = useToastStore()
+const { ask } = useConfirm()
 const offset = ref(0)
 const list = useAsync(() => applicationsApi.mine({ offset: offset.value, limit: 20 }), { keepDataOnError: true })
 onMounted(() => list.execute())
 
 async function withdraw(id: string) {
-  if (!confirm('Retirar esta candidatura?')) return
+  if (!(await ask({ title: 'Retirar candidatura?', message: 'O contratante deixa de ver seu interesse nesta vaga. Você pode se candidatar de novo enquanto ela estiver aberta.', confirmLabel: 'Retirar', tone: 'danger' }))) return
   try {
     await applicationsApi.withdraw(id)
     toast.success('Candidatura retirada')
@@ -40,7 +42,7 @@ async function withdraw(id: string) {
     </BaseCard>
     <BaseCard v-else-if="list.data.value && !list.data.value.items.length">
       <EmptyState :icon="ListChecks" title="Você ainda não se candidatou" description="Encontre trabalhos que combinam com você.">
-        <RouterLink to="/oportunidades" class="text-sm font-medium text-brand hover:underline">Ver oportunidades</RouterLink>
+        <RouterLink to="/oportunidades" class="text-sm font-medium text-brand-strong hover:underline">Ver oportunidades</RouterLink>
       </EmptyState>
     </BaseCard>
     <template v-else-if="list.data.value">
@@ -54,7 +56,7 @@ async function withdraw(id: string) {
           <div class="flex items-center gap-3">
             <StatusPill :map="APPLICATION_STATUS" :value="a.status" />
             <BaseButton v-if="a.status === 'pending'" variant="ghost" size="sm" @click="withdraw(a.id)">Retirar</BaseButton>
-            <RouterLink v-if="a.status === 'approved'" to="/agenda" class="text-sm text-brand hover:underline">Ver na agenda</RouterLink>
+            <RouterLink v-if="a.status === 'approved'" to="/agenda" class="text-sm text-brand-strong hover:underline">Ver na agenda</RouterLink>
           </div>
         </li>
       </ul>

@@ -37,8 +37,8 @@ const f = computed(() => profile.data.value)
               <span v-if="f.profile.city" class="inline-flex items-center gap-1"><MapPin class="size-4" />{{ f.profile.city }}/{{ f.profile.state }}</span>
             </div>
             <div v-if="f.email || f.phone" class="mt-2 flex flex-wrap gap-4 text-sm">
-              <a v-if="f.email" :href="`mailto:${f.email}`" class="inline-flex items-center gap-1 hover:text-brand"><Mail class="size-4" />{{ f.email }}</a>
-              <a v-if="f.phone" :href="`tel:${f.phone}`" class="inline-flex items-center gap-1 hover:text-brand"><Phone class="size-4" />{{ f.phone }}</a>
+              <a v-if="f.email" :href="`mailto:${f.email}`" class="inline-flex items-center gap-1 hover:text-brand-strong"><Mail class="size-4" />{{ f.email }}</a>
+              <a v-if="f.phone" :href="`tel:${f.phone}`" class="inline-flex items-center gap-1 hover:text-brand-strong"><Phone class="size-4" />{{ f.phone }}</a>
             </div>
             <p v-else class="mt-2 text-xs text-muted">O contato aparece depois que o profissional trabalhar com você.</p>
           </div>

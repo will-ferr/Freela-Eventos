@@ -8,6 +8,7 @@ import ErrorState from '@/components/ui/ErrorState.vue'
 import FormField from '@/components/ui/FormField.vue'
 import SkeletonBlock from '@/components/ui/SkeletonBlock.vue'
 import { useAsync } from '@/composables/useAsync'
+import { useConfirm } from '@/composables/useConfirm'
 import { accountApi, catalogApi } from '@/services/api'
 import { useToastStore } from '@/stores/toast'
 import type { AvailabilitySlot, Category, Skill } from '@/types/domain'
@@ -15,6 +16,7 @@ import { toApiError } from '@/utils/apiError'
 import { WEEKDAYS, fmtDate } from '@/utils/labels'
 
 const toast = useToastStore()
+const { ask } = useConfirm()
 const prof = useAsync(() => accountApi.professional())
 const categories = ref<Category[]>([])
 const skills = ref<Skill[]>([])
@@ -74,7 +76,7 @@ async function addExperience() {
 }
 
 async function removeExperience(id: string) {
-  if (!confirm('Remover esta experiência?')) return
+  if (!(await ask({ title: 'Remover experiência?', message: 'Ela deixa de aparecer no seu perfil para os contratantes.', confirmLabel: 'Remover', tone: 'danger' }))) return
   await accountApi.deleteExperience(id)
   await prof.execute()
 }

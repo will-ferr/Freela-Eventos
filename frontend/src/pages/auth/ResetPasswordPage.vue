@@ -46,7 +46,7 @@ async function submit() {
         <div v-if="!token" class="space-y-3">
           <h1 class="text-xl font-semibold tracking-tight">Link incompleto</h1>
           <p class="text-sm text-muted">Abra o link exatamente como chegou no e-mail ou peça um novo.</p>
-          <RouterLink to="/esqueci-senha" class="text-sm font-medium text-brand hover:underline">Pedir novo link</RouterLink>
+          <RouterLink to="/esqueci-senha" class="text-sm font-medium text-brand-strong hover:underline">Pedir novo link</RouterLink>
         </div>
         <form v-else class="space-y-4" @submit.prevent="submit">
           <div>
@@ -57,7 +57,7 @@ async function submit() {
           <FormField v-model="confirm" label="Repita a senha" type="password" autocomplete="new-password" required />
           <p v-if="error" role="alert" class="text-sm text-danger">
             {{ error }}
-            <RouterLink v-if="error.includes('expirado')" to="/esqueci-senha" class="font-medium text-brand hover:underline">Pedir novo link</RouterLink>
+            <RouterLink v-if="error.includes('expirado')" to="/esqueci-senha" class="font-medium text-brand-strong hover:underline">Pedir novo link</RouterLink>
           </p>
           <BaseButton type="submit" class="w-full" :loading="loading">Salvar nova senha</BaseButton>
         </form>

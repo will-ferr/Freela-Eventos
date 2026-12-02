@@ -1,0 +1,5 @@
+# WorkEvent: app autenticado. Só as telas públicas de acesso podem ser indexadas.
+User-agent: *
+Allow: /entrar
+Allow: /cadastro
+Disallow: /

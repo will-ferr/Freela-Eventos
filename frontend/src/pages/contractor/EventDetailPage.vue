@@ -206,7 +206,7 @@ async function savePayment() {
                 <span class="shrink-0 text-xs font-medium tabular-nums">{{ o.filled_slots }}/{{ o.slots }}</span>
                 <RouterLink
 v-if="o.pending_applications" :to="`/vagas/${o.id}/candidatos`"
-                  class="shrink-0 rounded-full bg-brand-soft px-2 py-0.5 text-xs font-semibold text-brand hover:underline">
+                  class="shrink-0 rounded-full bg-brand-soft px-2 py-0.5 text-xs font-semibold text-brand-strong hover:underline">
                   {{ o.pending_applications }} nova(s)</RouterLink>
               </div>
             </div>
@@ -232,7 +232,7 @@ v-if="o.pending_applications" :to="`/vagas/${o.id}/candidatos`"
               <th class="py-2 font-medium">Presença</th><th class="py-2 font-medium">Estimado</th><th v-if="canEdit" /></tr></thead>
             <tbody class="divide-y divide-line">
               <tr v-for="w in roster.data.value" :key="w.worker_id">
-                <td class="px-5 py-2.5"><RouterLink :to="`/freelancers/${w.freelancer_id}`" class="font-medium hover:text-brand">{{ w.freelancer_name }}</RouterLink>
+                <td class="px-5 py-2.5"><RouterLink :to="`/freelancers/${w.freelancer_id}`" class="font-medium hover:text-brand-strong">{{ w.freelancer_name }}</RouterLink>
                   <p class="text-xs text-muted">{{ w.opportunity_title }}</p></td>
                 <td class="py-2.5">{{ fmtShift(w.starts_at, w.ends_at) }}</td>
                 <td class="py-2.5"><StatusPill :map="WORKER_STATUS" :value="w.worker_status" /></td>

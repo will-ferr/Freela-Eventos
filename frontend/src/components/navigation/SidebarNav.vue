@@ -25,7 +25,7 @@ const active = (to: string) => (to === '/' ? route.path === '/' : route.path.sta
 <template>
   <nav aria-label="Navegação principal" class="flex flex-1 flex-col gap-5 overflow-y-auto px-3 pb-4">
     <div v-for="g in groups" :key="g.section">
-      <p class="mb-1 px-3 text-[11px] font-semibold tracking-wider text-sidebar-ink/50 uppercase">{{ SECTION_LABEL[g.section] }}</p>
+      <p class="mb-1 px-3 text-[11px] font-semibold tracking-wider text-slate-400 uppercase">{{ SECTION_LABEL[g.section] }}</p>
       <ul class="space-y-0.5">
         <li v-for="item in g.items" :key="item.to">
           <RouterLink
@@ -40,7 +40,7 @@ const active = (to: string) => (to === '/' ? route.path === '/' : route.path.sta
               class="absolute inset-y-1.5 left-0 w-0.5 rounded-full bg-brand"
               aria-hidden="true"
             />
-            <component :is="item.icon" class="size-4.5 shrink-0" :class="active(item.to) ? 'text-brand' : ''" aria-hidden="true" />
+            <component :is="item.icon" class="size-4.5 shrink-0" :class="active(item.to) ? 'text-amber-400' : ''" aria-hidden="true" />
             {{ item.label }}
           </RouterLink>
         </li>

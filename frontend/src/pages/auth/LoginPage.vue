@@ -68,18 +68,18 @@ async function submitCode() {
         <FormField v-model="form.email" label="E-mail" type="email" autocomplete="email" required />
         <FormField v-model="form.password" label="Senha" type="password" autocomplete="current-password" required />
         <div class="-mt-2 text-right">
-          <RouterLink to="/esqueci-senha" class="text-xs text-muted hover:text-brand">Esqueci minha senha</RouterLink>
+          <RouterLink to="/esqueci-senha" class="text-xs text-muted hover:text-brand-strong">Esqueci minha senha</RouterLink>
         </div>
         <p v-if="error" role="alert" class="text-sm text-danger">{{ error }}</p>
         <BaseButton type="submit" class="w-full" :loading="loading">Entrar</BaseButton>
         <p class="text-center text-sm text-muted">
-          Ainda não tem conta? <RouterLink to="/cadastro" class="font-medium text-brand hover:underline">Criar conta</RouterLink>
+          Ainda não tem conta? <RouterLink to="/cadastro" class="font-medium text-brand-strong hover:underline">Criar conta</RouterLink>
         </p>
       </form>
 
       <form v-else class="space-y-4 rounded-2xl border border-line bg-surface p-6 shadow-sm sm:p-8" @submit.prevent="submitCode">
         <div class="flex items-start gap-3">
-          <ShieldCheck class="mt-0.5 size-6 shrink-0 text-brand" aria-hidden="true" />
+          <ShieldCheck class="mt-0.5 size-6 shrink-0 text-brand-strong" aria-hidden="true" />
           <div>
             <h1 class="text-xl font-semibold tracking-tight">Verificação em duas etapas</h1>
             <p class="text-sm text-muted">
@@ -97,7 +97,7 @@ async function submitCode() {
         <p v-if="error" role="alert" class="text-sm text-danger">{{ error }}</p>
         <BaseButton type="submit" class="w-full" :loading="loading">Confirmar</BaseButton>
         <div class="flex justify-between text-xs">
-          <button type="button" class="text-muted hover:text-brand" @click="useRecovery = !useRecovery; code = ''">
+          <button type="button" class="text-muted hover:text-brand-strong" @click="useRecovery = !useRecovery; code = ''">
             {{ useRecovery ? 'Usar o app autenticador' : 'Perdi o acesso ao app' }}
           </button>
           <button type="button" class="text-muted hover:text-ink" @click="mfaToken = ''; code = ''; error = ''">Voltar</button>

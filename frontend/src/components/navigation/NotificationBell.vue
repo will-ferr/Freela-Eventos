@@ -78,7 +78,7 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocClick))
     >
       <div class="flex items-center justify-between border-b border-line px-4 py-3">
         <p class="text-sm font-semibold">Notificações</p>
-        <button v-if="unread" type="button" class="text-xs text-brand hover:underline" @click="readAll">Marcar todas como lidas</button>
+        <button v-if="unread" type="button" class="text-xs text-brand-strong hover:underline" @click="readAll">Marcar todas como lidas</button>
       </div>
       <p v-if="loading" class="px-4 py-6 text-center text-sm text-muted">Carregando…</p>
       <p v-else-if="!items.length" class="px-4 py-6 text-center text-sm text-muted">Nenhuma notificação por aqui.</p>
@@ -94,7 +94,7 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocClick))
           </button>
         </li>
       </ul>
-      <RouterLink to="/notificacoes" class="block border-t border-line px-4 py-2.5 text-center text-sm text-brand hover:bg-surface-2" @click="open = false">
+      <RouterLink to="/notificacoes" class="block border-t border-line px-4 py-2.5 text-center text-sm text-brand-strong hover:bg-surface-2" @click="open = false">
         Ver todas
       </RouterLink>
     </div>

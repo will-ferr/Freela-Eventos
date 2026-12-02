@@ -3,6 +3,8 @@ import { computed, ref } from 'vue'
 import { http, onSession, refreshSession, setAccessToken, type SessionResponse } from '@/services/http'
 
 export type Role = 'admin' | 'contractor' | 'freelancer'
+
+const hasSessionHint = () => typeof document !== 'undefined' && /(?:^|;\s*)we_session=1/.test(document.cookie)
 export type SessionUser = SessionResponse['user']
 
 export const useAuthStore = defineStore('auth', () => {
@@ -28,7 +30,9 @@ export const useAuthStore = defineStore('auth', () => {
   async function restore() {
     if (ready.value) return
     try {
-      await refreshSession()
+      // Só tenta renovar se o servidor indicou que há sessão (cookie "we_session",
+      // sem segredo). Visitante novo não gera um 401 à toa a cada página.
+      if (hasSessionHint()) await refreshSession()
     } finally {
       ready.value = true
     }

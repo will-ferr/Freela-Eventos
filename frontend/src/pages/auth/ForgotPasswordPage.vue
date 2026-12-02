@@ -37,7 +37,7 @@ async function submit() {
             Se existir uma conta com <strong>{{ email }}</strong>, enviamos um link para criar uma nova senha.
             Ele vale por 1 hora. Não chegou? Veja a caixa de spam.
           </p>
-          <RouterLink to="/entrar" class="block text-center text-sm font-medium text-brand hover:underline">Voltar para o login</RouterLink>
+          <RouterLink to="/entrar" class="block text-center text-sm font-medium text-brand-strong hover:underline">Voltar para o login</RouterLink>
         </template>
         <form v-else class="space-y-4" @submit.prevent="submit">
           <div>

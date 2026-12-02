@@ -9,6 +9,7 @@ import ErrorState from '@/components/ui/ErrorState.vue'
 import FormField from '@/components/ui/FormField.vue'
 import SkeletonBlock from '@/components/ui/SkeletonBlock.vue'
 import { useAsync } from '@/composables/useAsync'
+import { useConfirm } from '@/composables/useConfirm'
 import { catalogApi } from '@/services/api'
 import { useToastStore } from '@/stores/toast'
 import type { Establishment } from '@/types/domain'
@@ -16,6 +17,7 @@ import { toApiError } from '@/utils/apiError'
 import { ESTABLISHMENT_KINDS, UFS } from '@/utils/labels'
 
 const toast = useToastStore()
+const { ask } = useConfirm()
 const list = useAsync(() => catalogApi.establishments({ limit: 100 }), { keepDataOnError: true })
 onMounted(() => list.execute())
 
@@ -54,7 +56,7 @@ async function save() {
 }
 
 async function remove(e: Establishment) {
-  if (!confirm(`Remover "${e.name}"? Eventos passados continuam no histórico.`)) return
+  if (!(await ask({ title: `Remover "${e.name}"?`, message: 'Eventos passados continuam no histórico. Não é possível remover com eventos ativos.', confirmLabel: 'Remover', tone: 'danger' }))) return
   try {
     await catalogApi.deleteEstablishment(e.id)
     toast.success('Estabelecimento removido')

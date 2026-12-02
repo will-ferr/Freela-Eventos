@@ -27,7 +27,7 @@ const emit = defineEmits<{ change: [value: number] }>()
       @click="editable && emit('change', n)"
     >
       <Star
-        :class="[size === 'md' ? 'size-6' : 'size-4', n <= Math.round(value) ? 'fill-brand text-brand' : 'text-line']"
+        :class="[size === 'md' ? 'size-6' : 'size-4', n <= Math.round(value) ? 'fill-brand text-brand-strong' : 'text-line']"
         aria-hidden="true"
       />
     </component>

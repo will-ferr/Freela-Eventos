@@ -16,8 +16,9 @@ export interface CalendarItem {
  * Calendário com visões mês / semana / dia. Itens são posicionados pelo dia em que
  * começam (um turno 22h–04h aparece no dia de início, como numa escala de trabalho).
  */
-const props = defineProps<{ items: CalendarItem[]; view: 'month' | 'week' | 'day'; date: Date }>()
-const emit = defineEmits<{ 'update:view': [v: 'month' | 'week' | 'day']; 'update:date': [d: Date]; select: [id: string] }>()
+export type CalendarViewMode = 'list' | 'month' | 'week' | 'day'
+const props = defineProps<{ items: CalendarItem[]; view: CalendarViewMode; date: Date }>()
+const emit = defineEmits<{ 'update:view': [v: CalendarViewMode]; 'update:date': [d: Date]; select: [id: string] }>()
 
 const dayKey = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`
 const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate())
@@ -35,6 +36,11 @@ const byDay = computed(() => {
 const days = computed<Date[]>(() => {
   const d = startOfDay(props.date)
   if (props.view === 'day') return [d]
+  if (props.view === 'list') {
+    // Lista: só os dias do mês que têm algo agendado (leitura rápida no celular).
+    const last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()
+    return Array.from({ length: last }, (_, i) => new Date(d.getFullYear(), d.getMonth(), i + 1)).filter((x) => byDay.value.has(dayKey(x)))
+  }
   if (props.view === 'week') {
     const first = addDays(d, -d.getDay())
     return Array.from({ length: 7 }, (_, i) => addDays(first, i))
@@ -48,7 +54,7 @@ const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1)
 const title = computed(() => {
   const d = props.date
   // Só a primeira letra maiúscula ("Dezembro de 2026"); `capitalize` do CSS faria "De".
-  if (props.view === 'month') return cap(d.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }))
+  if (props.view === 'month' || props.view === 'list') return cap(d.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }))
   if (props.view === 'day') return cap(d.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }))
   const [a, b] = [days.value[0]!, days.value[6]!]
   return `${a.toLocaleDateString('pt-BR', { day: 'numeric', month: 'short' })} – ${b.toLocaleDateString('pt-BR', { day: 'numeric', month: 'short', year: 'numeric' })}`
@@ -57,7 +63,7 @@ const title = computed(() => {
 function shift(dir: -1 | 1) {
   const d = props.date
   const next =
-    props.view === 'month' ? new Date(d.getFullYear(), d.getMonth() + dir, 1) : addDays(d, dir * (props.view === 'week' ? 7 : 1))
+    props.view === 'month' || props.view === 'list' ? new Date(d.getFullYear(), d.getMonth() + dir, 1) : addDays(d, dir * (props.view === 'week' ? 7 : 1))
   emit('update:date', next)
 }
 
@@ -82,7 +88,7 @@ const weekdays = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
       <h2 class="ml-1 text-base font-semibold">{{ title }}</h2>
       <div class="ml-auto inline-flex rounded-lg border border-line p-0.5 text-sm" role="tablist" aria-label="Visualização">
         <button
-          v-for="v in [{ id: 'month', l: 'Mês' }, { id: 'week', l: 'Semana' }, { id: 'day', l: 'Dia' }] as const"
+          v-for="v in [{ id: 'list', l: 'Lista' }, { id: 'month', l: 'Mês' }, { id: 'week', l: 'Semana' }, { id: 'day', l: 'Dia' }] as const"
           :key="v.id"
           type="button"
           role="tab"
@@ -132,10 +138,38 @@ const weekdays = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
       </div>
     </div>
 
+    <!-- Lista do mês: agrupada por dia, só dias com turnos -->
+    <div v-else-if="view === 'list'" class="space-y-4">
+      <div v-if="!days.length" class="rounded-xl border border-dashed border-line px-4 py-8 text-center text-sm text-muted">
+        <slot name="empty">Nada agendado neste mês.</slot>
+      </div>
+      <section v-for="d in days" :key="dayKey(d)" class="flex gap-3">
+        <div class="w-12 shrink-0 pt-1 text-center" :class="isToday(d) ? 'text-brand-strong' : ''">
+          <p class="text-[11px] font-semibold uppercase">{{ d.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '') }}</p>
+          <p class="text-2xl leading-none font-bold tabular-nums">{{ d.getDate() }}</p>
+          <p v-if="isToday(d)" class="mt-0.5 text-[10px] font-semibold">hoje</p>
+        </div>
+        <ul class="min-w-0 flex-1 space-y-2">
+          <li v-for="it in byDay.get(dayKey(d))" :key="it.id">
+            <button
+              type="button"
+              class="w-full rounded-lg border-l-4 px-3 py-2.5 text-left transition-colors hover:brightness-95"
+              :class="toneClass[it.tone ?? 'info']"
+              @click="emit('select', it.id)"
+            >
+              <span class="block text-xs font-medium text-muted tabular-nums">{{ time(it.start) }}–{{ time(it.end) }}</span>
+              <span class="block truncate text-sm font-semibold">{{ it.title }}</span>
+              <span v-if="it.subtitle" class="block truncate text-xs text-muted">{{ it.subtitle }}</span>
+            </button>
+          </li>
+        </ul>
+      </section>
+    </div>
+
     <!-- Semana e dia: lista por dia -->
     <div v-else class="space-y-3">
       <section v-for="d in days" :key="dayKey(d)" class="rounded-xl border border-line bg-surface">
-        <header class="flex items-center gap-2 border-b border-line px-4 py-2 text-sm" :class="isToday(d) ? 'text-brand' : ''">
+        <header class="flex items-center gap-2 border-b border-line px-4 py-2 text-sm" :class="isToday(d) ? 'text-brand-strong' : ''">
           <span class="font-semibold capitalize">{{ d.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'short' }) }}</span>
           <span v-if="isToday(d)" class="text-xs">· hoje</span>
         </header>

@@ -20,7 +20,7 @@ defineProps<{ label: string; value: string | number; hint?: string; icon: Compon
     <div class="flex items-center justify-between">
       <span
         class="grid size-9 place-items-center rounded-lg"
-        :class="highlight ? 'bg-brand text-brand-ink' : 'bg-surface-2 text-muted group-hover:text-brand'"
+        :class="highlight ? 'bg-brand text-brand-ink' : 'bg-surface-2 text-muted group-hover:text-brand-strong'"
       >
         <component :is="icon" class="size-4.5" aria-hidden="true" />
       </span>
@@ -29,7 +29,7 @@ defineProps<{ label: string; value: string | number; hint?: string; icon: Compon
     <div>
       <p class="text-2xl font-semibold tracking-tight tabular-nums">{{ value }}</p>
       <p class="text-sm text-muted">{{ label }}</p>
-      <p v-if="hint" class="mt-0.5 text-xs text-muted/80">{{ hint }}</p>
+      <p v-if="hint" class="mt-0.5 text-xs text-muted">{{ hint }}</p>
     </div>
   </component>
 </template>

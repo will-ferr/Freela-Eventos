@@ -42,8 +42,13 @@ test('contratação de ponta a ponta com notificação em tempo real', async ({ 
   await expect(page.getByText(/Confirme seu e-mail \(/)).toHaveCount(0)
 
   // Busca a vaga e se candidata.
+  // A busca lista vagas abertas (o banco de testes acumula vagas de outras execuções,
+  // então abrimos a vaga criada por este teste pelo endereço).
   await page.goto('/oportunidades')
-  await page.getByRole('link', { name: new RegExp(title) }).click()
+  await expect(page.getByText(/vaga\(s\) encontrada\(s\)/)).toBeVisible()
+  await expect(page.getByRole('link', { name: /Bartender/ }).first()).toBeVisible()
+  await page.goto(`/oportunidades/${opportunityId}`)
+  await expect(page.getByRole('heading', { name: title })).toBeVisible()
   await page.getByLabel('Mensagem ao contratante (opcional)').fill('Trabalho com coquetelaria há 5 anos.')
   await page.getByRole('button', { name: 'Candidatar-me' }).click()
   await expect(page.getByText('Candidatura enviada').first()).toBeVisible()

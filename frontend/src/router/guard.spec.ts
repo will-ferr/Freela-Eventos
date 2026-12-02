@@ -26,12 +26,27 @@ describe('guarda de rotas', () => {
     await router.replace('/entrar')
   })
 
-  it('tenta restaurar a sessão uma vez e manda visitante para o login com "next"', async () => {
+  it('com indício de sessão, tenta restaurar uma vez; sem sessão válida, manda ao login com "next"', async () => {
+    document.cookie = 'we_session=1; path=/'
+    setActivePinia(createPinia()) // store novo: restore ainda não rodou
+    refreshSession.mockClear()
+    try {
+      await router.push('/financeiro')
+      expect(router.currentRoute.value.name).toBe('login')
+      expect(router.currentRoute.value.query.next).toBe('/financeiro')
+      await router.push('/agenda')
+      expect(refreshSession).toHaveBeenCalledTimes(1)
+    } finally {
+      document.cookie = 'we_session=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/'
+    }
+  })
+
+  it('visitante sem sessão não dispara refresh (nenhum 401 à toa)', async () => {
+    setActivePinia(createPinia())
+    refreshSession.mockClear()
     await router.push('/financeiro')
     expect(router.currentRoute.value.name).toBe('login')
-    expect(router.currentRoute.value.query.next).toBe('/financeiro')
-    await router.push('/agenda')
-    expect(refreshSession).toHaveBeenCalledTimes(1)
+    expect(refreshSession).not.toHaveBeenCalled()
   })
 
   it('usuário logado não vê a tela de login', async () => {

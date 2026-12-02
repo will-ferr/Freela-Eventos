@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { LogIn, LogOut, XCircle } from 'lucide-vue-next'
-import CalendarView, { type CalendarItem } from '@/components/calendar/CalendarView.vue'
+import CalendarView, { type CalendarItem, type CalendarViewMode } from '@/components/calendar/CalendarView.vue'
 import ReasonDialog from '@/components/common/ReasonDialog.vue'
 import StatusPill from '@/components/common/StatusPill.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
@@ -21,7 +21,8 @@ const auth = useAuthStore()
 const toast = useToastStore()
 const isFreelancer = computed(() => auth.role === 'freelancer')
 
-const view = ref<'month' | 'week' | 'day'>(window.innerWidth < 640 ? 'week' : 'month')
+// Celular abre na lista (a grade do mês não cabe em 390 px); desktop no mês.
+const view = ref<CalendarViewMode>(window.innerWidth < 640 ? 'list' : 'month')
 const date = ref(new Date())
 const establishmentId = ref('')
 const establishments = ref<Establishment[]>([])
@@ -109,10 +110,15 @@ const canCheckIn = (w: ScheduleItem) => {
       <ErrorState :error="schedule.error.value" :retrying="schedule.loading.value" @retry="schedule.execute()" />
     </BaseCard>
     <BaseCard v-else>
-      <CalendarView v-model:view="view" v-model:date="date" :items="items" @select="select" />
-      <p v-if="schedule.data.value && !schedule.data.value.length" class="mt-4 text-center text-sm text-muted">
+      <CalendarView v-model:view="view" v-model:date="date" :items="items" @select="select">
+        <template #empty>
+          Nenhum trabalho neste mês.
+          <RouterLink v-if="isFreelancer" to="/oportunidades" class="mt-2 block font-semibold text-brand-strong">Buscar oportunidades</RouterLink>
+        </template>
+      </CalendarView>
+      <p v-if="view !== 'list' && schedule.data.value && !schedule.data.value.length" class="mt-4 text-center text-sm text-muted">
         Nenhum trabalho neste período.
-        <RouterLink v-if="isFreelancer" to="/oportunidades" class="text-brand hover:underline">Buscar oportunidades</RouterLink>
+        <RouterLink v-if="isFreelancer" to="/oportunidades" class="text-brand-strong hover:underline">Buscar oportunidades</RouterLink>
       </p>
     </BaseCard>
 

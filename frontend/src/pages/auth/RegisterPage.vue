@@ -52,7 +52,7 @@ const roles = [
             :class="form.role === r.id ? 'border-brand bg-brand-soft' : 'border-line hover:bg-surface-2'"
             @click="form.role = r.id"
           >
-            <component :is="r.icon" class="mb-1 size-5 text-brand" aria-hidden="true" />
+            <component :is="r.icon" class="mb-1 size-5 text-brand-strong" aria-hidden="true" />
             <p class="text-sm font-medium">{{ r.label }}</p>
             <p class="text-xs text-muted">{{ r.hint }}</p>
           </button>
@@ -64,7 +64,7 @@ const roles = [
         <p v-if="general" role="alert" class="text-sm text-danger">{{ general }}</p>
         <BaseButton type="submit" class="w-full" :loading="loading">Criar conta</BaseButton>
         <p class="text-center text-sm text-muted">
-          Já tem conta? <RouterLink to="/entrar" class="font-medium text-brand hover:underline">Entrar</RouterLink>
+          Já tem conta? <RouterLink to="/entrar" class="font-medium text-brand-strong hover:underline">Entrar</RouterLink>
         </p>
       </form>
   </AuthLayout>

@@ -76,7 +76,7 @@ v-model="establishmentId" class="h-10 rounded-lg border border-line bg-surface p
       <BaseButton v-if="canCreate" :disabled="!establishments.length" @click="create"><CalendarPlus class="size-4" /> Novo evento</BaseButton>
     </div>
     <p v-if="canCreate && list.data.value && !establishments.length" class="text-sm text-muted">
-      Cadastre um <RouterLink to="/estabelecimentos" class="text-brand hover:underline">estabelecimento</RouterLink> antes de criar eventos.</p>
+      Cadastre um <RouterLink to="/estabelecimentos" class="text-brand-strong hover:underline">estabelecimento</RouterLink> antes de criar eventos.</p>
 
     <SkeletonBlock v-if="!list.data.value && !list.error.value" class="h-40" />
     <BaseCard v-else-if="list.error.value && !list.data.value"><ErrorState :error="list.error.value" @retry="list.execute()" /></BaseCard>

@@ -87,6 +87,8 @@ jobs:
       - run: npm run typecheck
       - run: npm run test:coverage
       - run: npm run build
+      - name: Orçamento de performance (tamanho do bundle)
+        run: npm run check:bundle
 
   docker:
     name: Docker · build das imagens
@@ -154,7 +156,7 @@ jobs:
         run: |
           npm ci
           npx playwright install --with-deps chromium
-      - name: Testes E2E
+      - name: Testes E2E + auditoria de acessibilidade (axe, WCAG 2.1 AA, temas claro e escuro)
         working-directory: frontend
         run: npm run test:e2e
       - name: Dados de demonstração (seed) sobem sem erro

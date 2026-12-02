@@ -16,6 +16,11 @@ import (
 const refreshCookie = "we_refresh"
 const refreshPath = "/api/v1/auth"
 
+// sessionHintCookie diz ao frontend que existe uma sessão para renovar. Não tem
+// segredo (o valor é "1") e serve só para evitar um POST /auth/refresh — e um 401
+// no console — a cada visita de quem não está logado.
+const sessionHintCookie = "we_session"
+
 type AuthHandler struct {
 	svc          *appid.Service
 	cookieSecure bool
@@ -59,7 +64,9 @@ func (h *AuthHandler) setSession(c *gin.Context, s *appid.Session, status int) {
 
 func (h *AuthHandler) writeCookie(c *gin.Context, s *appid.Session) {
 	c.SetSameSite(http.SameSiteStrictMode)
-	c.SetCookie(refreshCookie, s.RefreshToken, int(time.Until(s.RefreshExpires).Seconds()), refreshPath, "", h.cookieSecure, true)
+	maxAge := int(time.Until(s.RefreshExpires).Seconds())
+	c.SetCookie(refreshCookie, s.RefreshToken, maxAge, refreshPath, "", h.cookieSecure, true)
+	c.SetCookie(sessionHintCookie, "1", maxAge, "/", "", h.cookieSecure, false)
 	c.Header("Cache-Control", "no-store")
 }
 
@@ -70,6 +77,7 @@ func sessionDTO(s *appid.Session) SessionDTO {
 func (h *AuthHandler) clearCookie(c *gin.Context) {
 	c.SetSameSite(http.SameSiteStrictMode)
 	c.SetCookie(refreshCookie, "", -1, refreshPath, "", h.cookieSecure, true)
+	c.SetCookie(sessionHintCookie, "", -1, "/", "", h.cookieSecure, false)
 }
 
 type RegisterRequest struct {

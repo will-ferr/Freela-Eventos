@@ -9,6 +9,7 @@ import ErrorState from '@/components/ui/ErrorState.vue'
 import FormField from '@/components/ui/FormField.vue'
 import SkeletonBlock from '@/components/ui/SkeletonBlock.vue'
 import { useAsync } from '@/composables/useAsync'
+import { useConfirm } from '@/composables/useConfirm'
 import { applicationsApi, opportunitiesApi } from '@/services/api'
 import { useToastStore } from '@/stores/toast'
 import { toApiError } from '@/utils/apiError'
@@ -16,6 +17,7 @@ import { APPLICATION_STATUS, OPPORTUNITY_STATUS, fmtDateTime, fmtShift, hoursBet
 
 const route = useRoute()
 const toast = useToastStore()
+const { ask } = useConfirm()
 const id = String(route.params.id)
 const detail = useAsync(() => opportunitiesApi.get(id), { keepDataOnError: true })
 const message = ref('')
@@ -37,7 +39,7 @@ async function apply() {
 }
 
 async function withdraw(appId: string) {
-  if (!confirm('Retirar sua candidatura desta vaga?')) return
+  if (!(await ask({ title: 'Retirar candidatura?', message: 'O contratante deixa de ver seu interesse nesta vaga. Você pode se candidatar de novo enquanto ela estiver aberta.', confirmLabel: 'Retirar', tone: 'danger' }))) return
   busy.value = true
   try {
     await applicationsApi.withdraw(appId)
@@ -60,7 +62,7 @@ async function withdraw(appId: string) {
     <template v-else-if="detail.data.value">
       <div class="grid gap-6 lg:grid-cols-3">
         <BaseCard class="lg:col-span-2">
-          <p class="text-xs font-medium tracking-wide text-brand uppercase">{{ detail.data.value.opportunity.category_name }}</p>
+          <p class="text-xs font-medium tracking-wide text-brand-strong uppercase">{{ detail.data.value.opportunity.category_name }}</p>
           <div class="flex flex-wrap items-center gap-2">
             <h2 class="text-xl font-semibold">{{ detail.data.value.opportunity.title }}</h2>
             <StatusPill :map="OPPORTUNITY_STATUS" :value="detail.data.value.opportunity.status" />
@@ -68,14 +70,11 @@ async function withdraw(appId: string) {
           <p class="text-sm text-muted">{{ detail.data.value.opportunity.establishment_name }} · {{ detail.data.value.opportunity.event_name }}</p>
 
           <dl class="mt-5 grid gap-4 text-sm sm:grid-cols-2">
-            <div class="flex gap-2"><CalendarClock class="mt-0.5 size-4 text-muted" />
-              <div><dt class="text-muted">Turno</dt><dd class="font-medium">{{ fmtShift(detail.data.value.opportunity.starts_at, detail.data.value.opportunity.ends_at) }}</dd>
-                <dd class="text-xs text-muted">{{ hoursBetween(detail.data.value.opportunity.starts_at, detail.data.value.opportunity.ends_at) }} horas</dd></div></div>
-            <div class="flex gap-2"><MapPin class="mt-0.5 size-4 text-muted" />
-              <div><dt class="text-muted">Local</dt><dd class="font-medium">{{ detail.data.value.opportunity.address }}</dd>
-                <dd class="text-xs text-muted">{{ detail.data.value.opportunity.city }}/{{ detail.data.value.opportunity.state }}</dd></div></div>
-            <div class="flex gap-2"><Users class="mt-0.5 size-4 text-muted" />
-              <div><dt class="text-muted">Vagas</dt><dd class="font-medium">{{ detail.data.value.opportunity.slots - detail.data.value.opportunity.filled_slots }} disponíveis de {{ detail.data.value.opportunity.slots }}</dd></div></div>
+            <div><dt class="flex items-center gap-1.5 text-muted"><CalendarClock class="size-4" aria-hidden="true" />Turno</dt><dd class="font-medium">{{ fmtShift(detail.data.value.opportunity.starts_at, detail.data.value.opportunity.ends_at) }}</dd>
+                <dd class="text-xs text-muted">{{ hoursBetween(detail.data.value.opportunity.starts_at, detail.data.value.opportunity.ends_at) }} horas</dd></div>
+            <div><dt class="flex items-center gap-1.5 text-muted"><MapPin class="size-4" aria-hidden="true" />Local</dt><dd class="font-medium">{{ detail.data.value.opportunity.address }}</dd>
+                <dd class="text-xs text-muted">{{ detail.data.value.opportunity.city }}/{{ detail.data.value.opportunity.state }}</dd></div>
+            <div><dt class="flex items-center gap-1.5 text-muted"><Users class="size-4" aria-hidden="true" />Vagas</dt><dd class="font-medium">{{ detail.data.value.opportunity.slots - detail.data.value.opportunity.filled_slots }} disponíveis de {{ detail.data.value.opportunity.slots }}</dd></div>
             <div><dt class="text-muted">Candidaturas até</dt><dd class="font-medium">{{ fmtDateTime(detail.data.value.opportunity.application_deadline) }}</dd></div>
           </dl>
 

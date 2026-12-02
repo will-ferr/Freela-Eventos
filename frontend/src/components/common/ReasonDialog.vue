@@ -33,7 +33,7 @@ function submit() {
 </script>
 
 <template>
-  <BaseModal :open="open" :title="title" @close="emit('close')">
+  <BaseModal :open="open" :title="title" compact @close="emit('close')">
     <p v-if="description" class="mb-4 text-sm text-muted">{{ description }}</p>
     <form id="reason-form" @submit.prevent="submit">
       <FormField v-model="reason" as="textarea" :rows="3" label="Motivo" required :error="error" />

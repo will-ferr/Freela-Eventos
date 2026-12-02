@@ -43,7 +43,7 @@ const points = [
           </li>
         </ul>
       </div>
-      <p class="relative mt-12 text-xs text-slate-500">© WorkEvent</p>
+      <p class="relative mt-12 text-xs text-slate-400">© WorkEvent</p>
     </section>
 
     <!-- Formulário -->

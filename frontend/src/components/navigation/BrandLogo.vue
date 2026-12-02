@@ -17,7 +17,7 @@ defineProps<{ compact?: boolean; light?: boolean }>()
       />
     </svg>
     <span class="font-semibold tracking-tight" :class="[compact ? 'text-sm text-ink' : 'text-base', !compact && !light ? 'text-white' : '', light ? 'text-ink' : '']">
-      Work<span class="text-brand">Event</span>
+      Work<span :class="light || compact ? 'text-brand-strong' : 'text-amber-400'">Event</span>
     </span>
   </div>
 </template>

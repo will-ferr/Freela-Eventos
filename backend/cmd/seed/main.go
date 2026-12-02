@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 
 	"github.com/will-ferr/Freela-Eventos/backend/config"
 	appcat "github.com/will-ferr/Freela-Eventos/backend/internal/application/catalog"
@@ -72,11 +73,6 @@ func run() error {
 	if err := db.Table("users").Where("email = ?", "contratante"+demoDomain).Count(&exists).Error; err != nil {
 		return err
 	}
-	if exists > 0 {
-		fmt.Println("Dados de demonstração já existem — nada a fazer.")
-		return nil
-	}
-
 	loc, _ := time.LoadLocation("America/Sao_Paulo")
 	if loc == nil {
 		loc = time.FixedZone("BRT", -3*60*60)
@@ -92,6 +88,9 @@ func run() error {
 	}
 	s := &seeder{ctx: ctx, clk: clk, loc: loc, identity: app.Identity, catalog: app.Catalog, staffing: app.Staffing,
 		finance: app.Finance, cats: map[string]uuid.UUID{}}
+	if exists > 0 {
+		return s.refresh(db, now)
+	}
 	if err := s.seed(now); err != nil {
 		return err
 	}
@@ -252,10 +251,15 @@ func (s *seeder) seed(now time.Time) error {
 		}
 	}
 
-	// ---- próximos eventos: vagas abertas, candidaturas pendentes e uma escala ----
+	return s.upcoming(now, contractor, team, bar.ID, casa.ID)
+}
+
+// upcoming cria os próximos eventos (vagas abertas, candidaturas pendentes e uma
+// escala). Também é usado para "renovar" a demonstração quando as datas passam.
+func (s *seeder) upcoming(now time.Time, contractor shared.Actor, team []shared.Actor, bar, casa uuid.UUID) error {
 	s.clk.Set(now.Add(-2 * time.Hour))
 	soon := s.at(nextWeekday(now, time.Friday), 22)
-	show, err := s.staffing.CreateEvent(s.ctx, contractor, appst.EventInput{EstablishmentID: bar.ID, Name: "Noite Latina",
+	show, err := s.staffing.CreateEvent(s.ctx, contractor, appst.EventInput{EstablishmentID: bar, Name: "Noite Latina",
 		Description: "Festa com DJ e aulas de salsa.", StartsAt: soon, EndsAt: soon.Add(6 * time.Hour)})
 	if err != nil {
 		return fmt.Errorf("evento futuro: %w", err)
@@ -287,7 +291,7 @@ func (s *seeder) seed(now time.Time) error {
 	}
 
 	wedding := s.at(nextWeekday(now, time.Saturday).AddDate(0, 0, 7), 19)
-	party, err := s.staffing.CreateEvent(s.ctx, contractor, appst.EventInput{EstablishmentID: casa.ID, Name: "Casamento Lima & Souza",
+	party, err := s.staffing.CreateEvent(s.ctx, contractor, appst.EventInput{EstablishmentID: casa, Name: "Casamento Lima & Souza",
 		Description: "Recepção para 180 convidados.", StartsAt: wedding, EndsAt: wedding.Add(7 * time.Hour)})
 	if err != nil {
 		return err
@@ -303,6 +307,66 @@ func (s *seeder) seed(now time.Time) error {
 			return err
 		}
 	}
+	return nil
+}
+
+// refresh mantém a demonstração "viva": se todos os eventos do contratante de
+// demonstração já passaram, cria uma nova leva de eventos futuros.
+func (s *seeder) refresh(db *gorm.DB, now time.Time) error {
+	var future int64
+	if err := db.Table("events e").Joins("JOIN establishments es ON es.id = e.establishment_id").
+		Joins("JOIN users u ON u.id = es.contractor_id").
+		Where("u.email = ? AND e.starts_at > ? AND e.status = 'scheduled' AND e.deleted_at IS NULL", "contratante"+demoDomain, now).
+		Count(&future).Error; err != nil {
+		return err
+	}
+	if future > 0 {
+		fmt.Println("Dados de demonstração já existem e têm eventos futuros — nada a fazer.")
+		return nil
+	}
+	id := func(email string) (uuid.UUID, error) {
+		var row struct{ ID uuid.UUID }
+		err := db.Table("users").Select("id").Where("email = ?", email).Take(&row).Error
+		return row.ID, err
+	}
+	cid, err := id("contratante" + demoDomain)
+	if err != nil {
+		return err
+	}
+	contractor := shared.Actor{UserID: cid, Role: "contractor", EmailVerified: true}
+	team := make([]shared.Actor, 0, len(freelancers))
+	for _, f := range freelancers {
+		fid, err := id(f.email + demoDomain)
+		if err != nil {
+			return fmt.Errorf("freelancer de demonstração %s ausente: %w", f.email, err)
+		}
+		team = append(team, shared.Actor{UserID: fid, Role: "freelancer", EmailVerified: true})
+	}
+	place := func(name string) (uuid.UUID, error) {
+		var row struct{ ID uuid.UUID }
+		err := db.Table("establishments").Select("id").
+			Where("contractor_id = ? AND name = ? AND deleted_at IS NULL", cid, name).Take(&row).Error
+		return row.ID, err
+	}
+	bar, err := place("Bar Estrela")
+	if err != nil {
+		return err
+	}
+	casa, err := place("Casa Aurora")
+	if err != nil {
+		return err
+	}
+	cats, err := s.catalog.ListCategories(s.ctx, contractor)
+	if err != nil {
+		return err
+	}
+	for _, c := range cats {
+		s.cats[c.Slug] = c.ID
+	}
+	if err := s.upcoming(now, contractor, team, bar, casa); err != nil {
+		return err
+	}
+	fmt.Println("Demonstração renovada: novos eventos futuros, vagas e candidaturas criados.")
 	return nil
 }
 

@@ -45,7 +45,7 @@ onMounted(async () => {
           <CircleX class="mx-auto size-10 text-danger" aria-hidden="true" />
           <h1 class="text-xl font-semibold tracking-tight">Não foi possível confirmar</h1>
           <p class="text-sm text-muted">{{ message }} Entre na sua conta para receber um novo link.</p>
-          <RouterLink to="/" class="text-sm font-medium text-brand hover:underline">Ir para o app</RouterLink>
+          <RouterLink to="/" class="text-sm font-medium text-brand-strong hover:underline">Ir para o app</RouterLink>
         </template>
       </div>
   </AuthLayout>

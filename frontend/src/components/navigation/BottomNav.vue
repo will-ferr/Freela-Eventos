@@ -26,7 +26,7 @@ const active = (to: string) => (to === '/' ? route.path === '/' : route.path.sta
         <RouterLink
           :to="t.to"
           class="flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors"
-          :class="active(t.to) ? 'text-brand' : 'text-muted hover:text-ink'"
+          :class="active(t.to) ? 'text-brand-strong' : 'text-muted hover:text-ink'"
           :aria-current="active(t.to) ? 'page' : undefined"
         >
           <span class="grid h-7 w-12 place-items-center rounded-full transition-colors" :class="active(t.to) ? 'bg-brand-soft' : ''">

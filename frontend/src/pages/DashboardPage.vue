@@ -19,6 +19,7 @@ import {
   Wallet,
 } from 'lucide-vue-next'
 import BarChart from '@/components/charts/BarChart.vue'
+import OnboardingChecklist from '@/components/onboarding/OnboardingChecklist.vue'
 import StarRating from '@/components/common/StarRating.vue'
 import StatusPill from '@/components/common/StatusPill.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
@@ -110,6 +111,7 @@ const nextUp = (list: ScheduleItem[]) => list.slice(0, 6)
     </BaseCard>
 
     <template v-else-if="f || c">
+      <OnboardingChecklist :dashboard="(f ?? c)!" />
       <!-- Indicadores -->
       <div v-if="f" class="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatTile
@@ -138,7 +140,7 @@ const nextUp = (list: ScheduleItem[]) => list.slice(0, 6)
         <!-- Próximos turnos -->
         <BaseCard :title="f ? 'Seus próximos trabalhos' : 'Próximas escalas'">
           <template #actions>
-            <RouterLink to="/agenda" class="inline-flex items-center gap-1 text-sm font-medium text-brand hover:underline">
+            <RouterLink to="/agenda" class="inline-flex items-center gap-1 text-sm font-medium text-brand-strong hover:underline">
               Agenda <ArrowRight class="size-4" aria-hidden="true" />
             </RouterLink>
           </template>
@@ -146,7 +148,7 @@ const nextUp = (list: ScheduleItem[]) => list.slice(0, 6)
             <EmptyState
 v-if="!f.upcoming.length" :icon="CalendarDays" title="Nenhum trabalho agendado"
               description="Candidate-se a vagas: quando o contratante aprovar, o turno aparece aqui.">
-              <RouterLink to="/oportunidades" class="text-sm font-semibold text-brand hover:underline">Ver vagas abertas</RouterLink>
+              <RouterLink to="/oportunidades" class="text-sm font-semibold text-brand-strong hover:underline">Ver vagas abertas</RouterLink>
             </EmptyState>
             <ul v-else class="-my-2 divide-y divide-line">
               <li v-for="w in nextUp(f.upcoming)" :key="w.worker_id" class="flex items-center gap-4 py-3">
@@ -167,7 +169,7 @@ v-if="!f.upcoming.length" :icon="CalendarDays" title="Nenhum trabalho agendado"
             <EmptyState
 v-if="!c.upcoming.length" :icon="Users" title="Ninguém escalado ainda"
               description="Publique vagas nos seus eventos e aprove candidatos para montar a equipe.">
-              <RouterLink to="/eventos" class="text-sm font-semibold text-brand hover:underline">Ir para eventos</RouterLink>
+              <RouterLink to="/eventos" class="text-sm font-semibold text-brand-strong hover:underline">Ir para eventos</RouterLink>
             </EmptyState>
             <ul v-else class="-my-2 divide-y divide-line">
               <li v-for="w in nextUp(c.upcoming)" :key="w.worker_id">
@@ -193,10 +195,10 @@ v-if="!c.upcoming.length" :icon="Users" title="Ninguém escalado ainda"
             </p>
             <ul v-else class="space-y-3">
               <li v-for="t in todos" :key="t.text" class="flex gap-3">
-                <CircleAlert class="mt-0.5 size-4 shrink-0 text-brand" aria-hidden="true" />
+                <CircleAlert class="mt-0.5 size-4 shrink-0 text-brand-strong" aria-hidden="true" />
                 <div class="min-w-0 text-sm">
                   <p>{{ t.text }}</p>
-                  <RouterLink :to="t.to" class="font-semibold text-brand hover:underline">{{ t.cta }}</RouterLink>
+                  <RouterLink :to="t.to" class="font-semibold text-brand-strong hover:underline">{{ t.cta }}</RouterLink>
                 </div>
               </li>
             </ul>

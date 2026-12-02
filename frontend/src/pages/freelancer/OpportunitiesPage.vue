@@ -118,7 +118,7 @@ const field = 'h-11 w-full rounded-lg border border-line bg-surface px-3 text-sm
       </div>
 
       <label class="flex cursor-pointer items-center justify-between gap-3 rounded-lg bg-surface-2 px-3 py-2.5 text-sm">
-        <span class="flex items-center gap-2"><CalendarClock class="size-4 text-brand" aria-hidden="true" /> Só turnos que cabem na minha disponibilidade</span>
+        <span class="flex items-center gap-2"><CalendarClock class="size-4 text-brand-strong" aria-hidden="true" /> Só turnos que cabem na minha disponibilidade</span>
         <span class="relative inline-flex">
           <input v-model="filters.fits" type="checkbox" class="peer sr-only" />
           <span class="h-6 w-11 rounded-full bg-line transition-colors peer-checked:bg-brand peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand" />
@@ -155,7 +155,7 @@ const field = 'h-11 w-full rounded-lg border border-line bg-surface px-3 text-sm
       >
         {{ c.label }} <X class="size-3.5 text-muted" aria-hidden="true" />
       </button>
-      <button v-if="chips.length > 1" type="button" class="text-xs font-medium text-brand hover:underline" @click="clearAll">Limpar tudo</button>
+      <button v-if="chips.length > 1" type="button" class="text-xs font-medium text-brand-strong hover:underline" @click="clearAll">Limpar tudo</button>
     </div>
 
     <!-- Resultados -->
@@ -171,7 +171,7 @@ const field = 'h-11 w-full rounded-lg border border-line bg-surface px-3 text-sm
         title="Nenhuma vaga com esses filtros"
         :description="filters.fits ? 'Nenhum turno combina com sua disponibilidade. Desmarque o filtro ou ajuste seus horários no perfil.' : 'Tente outra função, outra cidade ou remova algum filtro.'"
       >
-        <button v-if="chips.length" type="button" class="text-sm font-semibold text-brand hover:underline" @click="clearAll">Limpar filtros</button>
+        <button v-if="chips.length" type="button" class="text-sm font-semibold text-brand-strong hover:underline" @click="clearAll">Limpar filtros</button>
       </EmptyState>
     </BaseCard>
     <template v-else-if="list.data.value">
@@ -184,8 +184,8 @@ const field = 'h-11 w-full rounded-lg border border-line bg-surface px-3 text-sm
             <div class="flex gap-4">
               <DateBadge :date="o.starts_at" />
               <div class="min-w-0 flex-1">
-                <p class="text-xs font-semibold tracking-wide text-brand uppercase">{{ o.category_name }}</p>
-                <h3 class="truncate font-semibold group-hover:text-brand">{{ o.title }}</h3>
+                <p class="text-xs font-semibold tracking-wide text-brand-strong uppercase">{{ o.category_name }}</p>
+                <h3 class="truncate font-semibold group-hover:text-brand-strong">{{ o.title }}</h3>
                 <p class="truncate text-sm text-muted">{{ o.establishment_name }} · {{ o.event_name }}</p>
               </div>
             </div>

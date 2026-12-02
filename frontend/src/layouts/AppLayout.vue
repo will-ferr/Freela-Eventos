@@ -55,7 +55,7 @@ function onKey(e: KeyboardEvent) {
     <aside class="fixed inset-y-0 left-0 hidden w-64 flex-col bg-sidebar lg:flex">
       <div class="flex h-16 items-center px-6"><BrandLogo /></div>
       <SidebarNav />
-      <p class="px-6 pb-4 text-[11px] text-sidebar-ink/40">WorkEvent · freelancers para eventos</p>
+      <p class="px-6 pb-4 text-[11px] text-slate-400">WorkEvent · freelancers para eventos</p>
     </aside>
 
     <!-- Drawer (mobile): menu completo, aberto pelo "Mais" da barra inferior -->
@@ -109,12 +109,12 @@ function onKey(e: KeyboardEvent) {
         role="status"
         class="mb-6 flex flex-wrap items-center gap-3 rounded-xl border border-brand/40 bg-brand-soft px-4 py-3 text-sm"
       >
-        <MailWarning class="size-5 shrink-0 text-brand" aria-hidden="true" />
+        <MailWarning class="size-5 shrink-0 text-brand-strong" aria-hidden="true" />
         <p class="min-w-0 flex-1">
           Confirme seu e-mail (<strong>{{ auth.user.email }}</strong>) para
           {{ auth.role === 'freelancer' ? 'se candidatar a vagas' : 'publicar vagas' }}.
         </p>
-        <button type="button" class="font-medium text-brand hover:underline disabled:opacity-60" :disabled="resending" @click="resend">
+        <button type="button" class="font-medium text-brand-strong hover:underline disabled:opacity-60" :disabled="resending" @click="resend">
           Reenviar e-mail
         </button>
       </div>
