@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -207,17 +208,22 @@ func buildLimiters(ctx context.Context, cfg *config.Config, log *slog.Logger) (m
 
 // runHealthcheck existe porque a imagem final (distroless) não tem curl/wget.
 func runHealthcheck() int {
-	port := os.Getenv("HTTP_PORT")
-	if port == "" {
-		port = "8080"
+	// Porta validada como número: o destino é sempre o loopback do próprio container.
+	port := 8080
+	if v := os.Getenv("HTTP_PORT"); v != "" {
+		p, err := strconv.Atoi(v)
+		if err != nil || p < 1 || p > 65535 {
+			return 1
+		}
+		port = p
 	}
+	url := fmt.Sprintf("http://127.0.0.1:%d%s/health/live", port, httpapi.APIPrefix)
 	client := http.Client{Timeout: 3 * time.Second}
-	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet,
-		"http://127.0.0.1:"+port+httpapi.APIPrefix+"/health/live", nil)
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, url, nil) //nolint:gosec // G704: host fixo (127.0.0.1), porta numérica validada
 	if err != nil {
 		return 1
 	}
-	resp, err := client.Do(req)
+	resp, err := client.Do(req) //nolint:gosec // G704: idem — requisição só para o próprio processo
 	if err != nil {
 		return 1
 	}
