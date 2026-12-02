@@ -21,27 +21,42 @@ export interface NavItem {
   to: string
   icon: Component
   roles: Role[]
+  section: 'main' | 'manage' | 'account'
+  /** Rótulo curto para a barra inferior do celular. */
+  short?: string
 }
 
 /** Itens da sidebar por perfil. Só entram telas que existem — nada de links mortos. */
 export const navigation: NavItem[] = [
-  { label: 'Painel', to: '/', icon: LayoutDashboard, roles: ['admin', 'contractor', 'freelancer'] },
+  { label: 'Painel', short: 'Início', to: '/', icon: LayoutDashboard, roles: ['admin', 'contractor', 'freelancer'], section: 'main' },
   // freelancer
-  { label: 'Oportunidades', to: '/oportunidades', icon: Search, roles: ['freelancer'] },
-  { label: 'Candidaturas', to: '/candidaturas', icon: ListChecks, roles: ['freelancer'] },
-  { label: 'Agenda', to: '/agenda', icon: CalendarDays, roles: ['freelancer', 'contractor'] },
-  { label: 'Perfil profissional', to: '/perfil-profissional', icon: UserRound, roles: ['freelancer'] },
+  { label: 'Oportunidades', short: 'Vagas', to: '/oportunidades', icon: Search, roles: ['freelancer'], section: 'main' },
+  { label: 'Candidaturas', to: '/candidaturas', icon: ListChecks, roles: ['freelancer'], section: 'main' },
+  { label: 'Agenda', to: '/agenda', icon: CalendarDays, roles: ['freelancer', 'contractor'], section: 'main' },
+  { label: 'Perfil profissional', short: 'Perfil', to: '/perfil-profissional', icon: UserRound, roles: ['freelancer'], section: 'account' },
   // contratante
-  { label: 'Estabelecimentos', to: '/estabelecimentos', icon: Building2, roles: ['contractor'] },
-  { label: 'Eventos e vagas', to: '/eventos', icon: BriefcaseBusiness, roles: ['contractor', 'admin'] },
+  { label: 'Estabelecimentos', short: 'Locais', to: '/estabelecimentos', icon: Building2, roles: ['contractor'], section: 'manage' },
+  { label: 'Eventos e vagas', short: 'Eventos', to: '/eventos', icon: BriefcaseBusiness, roles: ['contractor', 'admin'], section: 'main' },
   // comuns
-  { label: 'Financeiro', to: '/financeiro', icon: BadgeDollarSign, roles: ['freelancer', 'contractor', 'admin'] },
-  { label: 'Avaliações', to: '/avaliacoes', icon: Star, roles: ['freelancer', 'contractor'] },
+  { label: 'Financeiro', to: '/financeiro', icon: BadgeDollarSign, roles: ['freelancer', 'contractor', 'admin'], section: 'manage' },
+  { label: 'Avaliações', to: '/avaliacoes', icon: Star, roles: ['freelancer', 'contractor'], section: 'manage' },
   // admin
-  { label: 'Usuários', to: '/admin/usuarios', icon: Users, roles: ['admin'] },
-  { label: 'Categorias', to: '/admin/categorias', icon: Tags, roles: ['admin'] },
-  { label: 'Status do sistema', to: '/status', icon: Activity, roles: ['admin'] },
-  { label: 'Minha conta', to: '/conta', icon: ClipboardList, roles: ['admin', 'contractor', 'freelancer'] },
+  { label: 'Usuários', to: '/admin/usuarios', icon: Users, roles: ['admin'], section: 'main' },
+  { label: 'Categorias', to: '/admin/categorias', icon: Tags, roles: ['admin'], section: 'manage' },
+  { label: 'Status do sistema', short: 'Status', to: '/status', icon: Activity, roles: ['admin'], section: 'manage' },
+  { label: 'Minha conta', short: 'Conta', to: '/conta', icon: ClipboardList, roles: ['admin', 'contractor', 'freelancer'], section: 'account' },
 ]
 
 export const navigationFor = (role: Role | null) => (role ? navigation.filter((i) => i.roles.includes(role)) : [])
+
+export const SECTION_LABEL: Record<NavItem['section'], string> = { main: 'Trabalho', manage: 'Gestão', account: 'Conta' }
+
+/** Abas da barra inferior no celular: o que cada perfil usa várias vezes por dia. */
+const TABS: Record<Role, string[]> = {
+  freelancer: ['/', '/oportunidades', '/agenda', '/candidaturas'],
+  contractor: ['/', '/eventos', '/agenda', '/financeiro'],
+  admin: ['/', '/admin/usuarios', '/eventos', '/financeiro'],
+}
+
+export const mobileTabsFor = (role: Role | null) =>
+  role ? TABS[role].map((to) => navigation.find((i) => i.to === to)!).filter(Boolean) : []

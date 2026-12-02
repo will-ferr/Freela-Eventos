@@ -44,10 +44,12 @@ const days = computed<Date[]>(() => {
   return Array.from({ length: 42 }, (_, i) => addDays(gridStart, i))
 })
 
+const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1)
 const title = computed(() => {
   const d = props.date
-  if (props.view === 'month') return d.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })
-  if (props.view === 'day') return d.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })
+  // Só a primeira letra maiúscula ("Dezembro de 2026"); `capitalize` do CSS faria "De".
+  if (props.view === 'month') return cap(d.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }))
+  if (props.view === 'day') return cap(d.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }))
   const [a, b] = [days.value[0]!, days.value[6]!]
   return `${a.toLocaleDateString('pt-BR', { day: 'numeric', month: 'short' })} – ${b.toLocaleDateString('pt-BR', { day: 'numeric', month: 'short', year: 'numeric' })}`
 })
@@ -77,7 +79,7 @@ const weekdays = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
       <BaseButton variant="secondary" size="sm" aria-label="Anterior" @click="shift(-1)"><ChevronLeft class="size-4" /></BaseButton>
       <BaseButton variant="secondary" size="sm" @click="emit('update:date', new Date())">Hoje</BaseButton>
       <BaseButton variant="secondary" size="sm" aria-label="Próximo" @click="shift(1)"><ChevronRight class="size-4" /></BaseButton>
-      <h2 class="ml-1 text-base font-semibold capitalize">{{ title }}</h2>
+      <h2 class="ml-1 text-base font-semibold">{{ title }}</h2>
       <div class="ml-auto inline-flex rounded-lg border border-line p-0.5 text-sm" role="tablist" aria-label="Visualização">
         <button
           v-for="v in [{ id: 'month', l: 'Mês' }, { id: 'week', l: 'Semana' }, { id: 'day', l: 'Dia' }] as const"

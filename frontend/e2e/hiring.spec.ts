@@ -60,7 +60,9 @@ test('contratação de ponta a ponta com notificação em tempo real', async ({ 
   await page.goto('/candidaturas')
   await expect(page.getByText('Aprovada').first()).toBeVisible()
   await page.goto('/')
-  await expect(page.getByText(`${title} · Festa E2E`)).toBeVisible() // próximos trabalhos
+  const upcoming = page.getByRole('listitem').filter({ hasText: title }) // próximos trabalhos
+  await expect(upcoming).toBeVisible()
+  await expect(upcoming).toContainText('Festa E2E')
 
   await cctx.close()
   await fctx.close()

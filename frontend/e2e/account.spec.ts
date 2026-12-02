@@ -45,7 +45,8 @@ test('verificação em duas etapas: ativar, entrar com código e com código de 
   await expect(page.getByText('Verificação em duas etapas ativa', { exact: true })).toBeVisible()
 
   // Novo login pede o código do app (o código anterior não serve de novo: espera a próxima janela).
-  await page.getByRole('button', { name: 'Sair' }).click()
+  await page.getByRole('button', { name: 'Menu da conta' }).click()
+  await page.getByRole('menuitem', { name: 'Sair' }).click()
   await loginUI(page, user.email)
   await expect(page.getByRole('heading', { name: 'Verificação em duas etapas' })).toBeVisible()
   await page.getByLabel('Código').fill('000000')

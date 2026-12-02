@@ -715,3 +715,21 @@ func testLogger() *slog.Logger {
 	}
 	return slog.New(slog.DiscardHandler)
 }
+
+func TestEvents_ListIsScopedAndPaginated(t *testing.T) {
+	e := newEnv(t)
+	s := e.newScenario(1)
+	other := e.register("contractor", "Outro Bar Lista")
+
+	r := e.must(e.call("GET", "/events?limit=10", s.contractor.Token, nil), 200).Body
+	if r["total"] != float64(1) || len(r["items"].([]any)) != 1 {
+		t.Fatalf("lista do contratante: %v", r)
+	}
+	r = e.must(e.call("GET", "/events?establishment_id="+s.establishment, s.contractor.Token, nil), 200).Body
+	if r["total"] != float64(1) {
+		t.Errorf("filtro por estabelecimento: %v", r)
+	}
+	if r := e.must(e.call("GET", "/events", other.Token, nil), 200).Body; r["total"] != float64(0) {
+		t.Errorf("outro contratante não vê eventos alheios: %v", r)
+	}
+}

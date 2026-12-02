@@ -7,6 +7,7 @@ import StatusPill from '@/components/common/StatusPill.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
+import ProgressBar from '@/components/ui/ProgressBar.vue'
 import ErrorState from '@/components/ui/ErrorState.vue'
 import FormField from '@/components/ui/FormField.vue'
 import SkeletonBlock from '@/components/ui/SkeletonBlock.vue'
@@ -37,6 +38,17 @@ onMounted(async () => {
 })
 
 const ev = computed(() => detail.data.value?.event)
+// Resumo da equipe: quantas posições, quantas preenchidas e quantos candidatos esperando.
+const summary = computed(() => {
+  const opps = (detail.data.value?.opportunities ?? []).filter((o) => o.status !== 'cancelled')
+  return {
+    slots: opps.reduce((n, o) => n + o.slots, 0),
+    filled: opps.reduce((n, o) => n + o.filled_slots, 0),
+    pending: opps.reduce((n, o) => n + o.pending_applications, 0),
+    cost: (roster.data.value ?? []).filter((w) => w.worker_status !== 'cancelled').reduce((n, w) => n + w.estimated_pay_cents, 0),
+  }
+})
+
 const active = computed(() => ev.value && (ev.value.status === 'scheduled' || ev.value.status === 'in_progress'))
 
 const busy = ref(false)
@@ -158,16 +170,45 @@ async function savePayment() {
         </div>
       </BaseCard>
 
+      <!-- Resumo da equipe -->
+      <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div class="rounded-xl border border-line bg-surface p-4 shadow-sm lg:col-span-2">
+          <div class="flex items-baseline justify-between">
+            <p class="text-sm text-muted">Equipe montada</p>
+            <p class="text-sm font-semibold tabular-nums">{{ summary.filled }}/{{ summary.slots }}</p>
+          </div>
+          <ProgressBar class="mt-3" size="md" :value="summary.filled" :max="summary.slots" :label="`${summary.filled} de ${summary.slots} posições preenchidas`" />
+          <p class="mt-2 text-xs text-muted">
+            {{ summary.slots - summary.filled > 0 ? `Faltam ${summary.slots - summary.filled} profissional(is)` : summary.slots ? 'Equipe completa' : 'Nenhuma vaga publicada' }}
+          </p>
+        </div>
+        <div class="rounded-xl border bg-surface p-4 shadow-sm" :class="summary.pending ? 'border-brand/50 ring-1 ring-brand/20' : 'border-line'">
+          <p class="text-2xl font-semibold tabular-nums">{{ summary.pending }}</p>
+          <p class="text-sm text-muted">candidatura(s) nova(s)</p>
+        </div>
+        <div class="rounded-xl border border-line bg-surface p-4 shadow-sm">
+          <p class="text-2xl font-semibold tabular-nums">{{ money(summary.cost) }}</p>
+          <p class="text-sm text-muted">custo estimado da escala</p>
+        </div>
+      </div>
+
       <BaseCard title="Vagas">
         <template v-if="canEdit && ev.status === 'scheduled'" #actions>
           <BaseButton size="sm" @click="editOpportunity()"><Plus class="size-4" /> Nova vaga</BaseButton></template>
         <p v-if="!detail.data.value.opportunities.length" class="text-sm text-muted">Nenhuma vaga cadastrada.</p>
         <ul v-else class="-my-2 divide-y divide-line">
           <li v-for="o in detail.data.value.opportunities" :key="o.id" class="flex flex-wrap items-center justify-between gap-3 py-3">
-            <div class="min-w-0">
+            <div class="min-w-0 flex-1 sm:max-w-md">
               <p class="font-medium">{{ o.title }} <span class="text-sm font-normal text-muted">· {{ o.category_name }}</span></p>
               <p class="text-sm text-muted">{{ fmtShift(o.starts_at, o.ends_at) }} · {{ payLabel(o.pay_amount_cents, o.pay_type) }}</p>
-              <p class="text-sm">{{ o.filled_slots }}/{{ o.slots }} preenchidas<span v-if="o.pending_applications" class="text-brand"> · {{ o.pending_applications }} candidatura(s) nova(s)</span></p>
+              <div class="mt-2 flex items-center gap-3">
+                <ProgressBar class="max-w-40" :value="o.filled_slots" :max="o.slots" :label="`${o.filled_slots} de ${o.slots} preenchidas`" />
+                <span class="shrink-0 text-xs font-medium tabular-nums">{{ o.filled_slots }}/{{ o.slots }}</span>
+                <RouterLink
+v-if="o.pending_applications" :to="`/vagas/${o.id}/candidatos`"
+                  class="shrink-0 rounded-full bg-brand-soft px-2 py-0.5 text-xs font-semibold text-brand hover:underline">
+                  {{ o.pending_applications }} nova(s)</RouterLink>
+              </div>
             </div>
             <div class="flex flex-wrap items-center gap-2">
               <StatusPill :map="OPPORTUNITY_STATUS" :value="o.status" />

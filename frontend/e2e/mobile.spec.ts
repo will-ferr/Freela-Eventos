@@ -10,8 +10,15 @@ test('navegação no celular', async ({ page, request }) => {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
   expect(overflow).toBeLessThanOrEqual(0)
 
-  await page.getByRole('button', { name: 'Abrir menu' }).click()
-  await page.getByRole('link', { name: 'Oportunidades', exact: true }).click()
+  // Abas inferiores ao alcance do polegar
+  const tabs = page.getByRole('navigation', { name: 'Navegação rápida' })
+  await tabs.getByRole('link', { name: 'Vagas' }).click()
   await expect(page).toHaveURL(/\/oportunidades/)
-  await expect(page.getByRole('button', { name: 'Abrir menu' })).toBeVisible() // gaveta fechou
+  await expect(tabs.getByRole('link', { name: 'Vagas' })).toHaveAttribute('aria-current', 'page')
+
+  // "Mais" abre o menu completo
+  await tabs.getByRole('button', { name: 'Mais' }).click()
+  await page.getByRole('link', { name: 'Perfil profissional' }).click()
+  await expect(page).toHaveURL(/\/perfil-profissional/)
+  await expect(page.locator('#mobile-nav')).toHaveCount(0) // gaveta fechou
 })

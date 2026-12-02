@@ -2,7 +2,7 @@
 import { reactive, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { ShieldCheck } from 'lucide-vue-next'
-import BrandLogo from '@/components/navigation/BrandLogo.vue'
+import AuthLayout from '@/layouts/AuthLayout.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import FormField from '@/components/ui/FormField.vue'
 import { useAuthStore } from '@/stores/auth'
@@ -59,12 +59,10 @@ async function submitCode() {
 </script>
 
 <template>
-  <div class="flex min-h-dvh items-center justify-center bg-sidebar px-4">
-    <div class="w-full max-w-sm">
-      <div class="mb-6 flex justify-center"><BrandLogo /></div>
-      <form v-if="!mfaToken" class="space-y-4 rounded-2xl border border-line bg-surface p-6 shadow-xl" @submit.prevent="submit">
+  <AuthLayout>
+      <form v-if="!mfaToken" class="space-y-4 rounded-2xl border border-line bg-surface p-6 shadow-sm sm:p-8" @submit.prevent="submit">
         <div>
-          <h1 class="text-lg font-semibold">Entrar</h1>
+          <h1 class="text-xl font-semibold tracking-tight">Entrar</h1>
           <p class="text-sm text-muted">Gestão de freelancers para bares, eventos e festivais.</p>
         </div>
         <FormField v-model="form.email" label="E-mail" type="email" autocomplete="email" required />
@@ -79,11 +77,11 @@ async function submitCode() {
         </p>
       </form>
 
-      <form v-else class="space-y-4 rounded-2xl border border-line bg-surface p-6 shadow-xl" @submit.prevent="submitCode">
+      <form v-else class="space-y-4 rounded-2xl border border-line bg-surface p-6 shadow-sm sm:p-8" @submit.prevent="submitCode">
         <div class="flex items-start gap-3">
           <ShieldCheck class="mt-0.5 size-6 shrink-0 text-brand" aria-hidden="true" />
           <div>
-            <h1 class="text-lg font-semibold">Verificação em duas etapas</h1>
+            <h1 class="text-xl font-semibold tracking-tight">Verificação em duas etapas</h1>
             <p class="text-sm text-muted">
               {{ useRecovery ? 'Digite um dos seus códigos de recuperação (ex.: ABCD-2345).' : 'Digite o código de 6 dígitos do seu app autenticador.' }}
             </p>
@@ -105,6 +103,5 @@ async function submitCode() {
           <button type="button" class="text-muted hover:text-ink" @click="mfaToken = ''; code = ''; error = ''">Voltar</button>
         </div>
       </form>
-    </div>
-  </div>
+  </AuthLayout>
 </template>

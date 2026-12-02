@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
-import BrandLogo from '@/components/navigation/BrandLogo.vue'
+import AuthLayout from '@/layouts/AuthLayout.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import FormField from '@/components/ui/FormField.vue'
 import { securityApi } from '@/services/api'
@@ -41,18 +41,16 @@ async function submit() {
 </script>
 
 <template>
-  <div class="flex min-h-dvh items-center justify-center bg-sidebar px-4">
-    <div class="w-full max-w-sm">
-      <div class="mb-6 flex justify-center"><BrandLogo /></div>
-      <div class="rounded-2xl border border-line bg-surface p-6 shadow-xl">
+  <AuthLayout>
+      <div class="rounded-2xl border border-line bg-surface p-6 shadow-sm sm:p-8">
         <div v-if="!token" class="space-y-3">
-          <h1 class="text-lg font-semibold">Link incompleto</h1>
+          <h1 class="text-xl font-semibold tracking-tight">Link incompleto</h1>
           <p class="text-sm text-muted">Abra o link exatamente como chegou no e-mail ou peça um novo.</p>
           <RouterLink to="/esqueci-senha" class="text-sm font-medium text-brand hover:underline">Pedir novo link</RouterLink>
         </div>
         <form v-else class="space-y-4" @submit.prevent="submit">
           <div>
-            <h1 class="text-lg font-semibold">Criar nova senha</h1>
+            <h1 class="text-xl font-semibold tracking-tight">Criar nova senha</h1>
             <p class="text-sm text-muted">Por segurança, você sairá de todos os dispositivos.</p>
           </div>
           <FormField v-model="password" label="Nova senha" type="password" autocomplete="new-password" hint="8+ caracteres com letras e números" required />
@@ -64,6 +62,5 @@ async function submit() {
           <BaseButton type="submit" class="w-full" :loading="loading">Salvar nova senha</BaseButton>
         </form>
       </div>
-    </div>
-  </div>
+  </AuthLayout>
 </template>

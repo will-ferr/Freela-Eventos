@@ -2,7 +2,7 @@
 import { reactive, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { Building2, UserRound } from 'lucide-vue-next'
-import BrandLogo from '@/components/navigation/BrandLogo.vue'
+import AuthLayout from '@/layouts/AuthLayout.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import FormField from '@/components/ui/FormField.vue'
 import { useAuthStore } from '@/stores/auth'
@@ -38,11 +38,9 @@ const roles = [
 </script>
 
 <template>
-  <div class="flex min-h-dvh items-center justify-center bg-sidebar px-4 py-10">
-    <div class="w-full max-w-md">
-      <div class="mb-6 flex justify-center"><BrandLogo /></div>
-      <form class="space-y-4 rounded-2xl border border-line bg-surface p-6 shadow-xl" @submit.prevent="submit">
-        <h1 class="text-lg font-semibold">Criar conta</h1>
+  <AuthLayout wide>
+      <form class="space-y-4 rounded-2xl border border-line bg-surface p-6 shadow-sm sm:p-8" @submit.prevent="submit">
+        <h1 class="text-xl font-semibold tracking-tight">Criar conta</h1>
         <div class="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Tipo de conta">
           <button
             v-for="r in roles"
@@ -69,6 +67,5 @@ const roles = [
           Já tem conta? <RouterLink to="/entrar" class="font-medium text-brand hover:underline">Entrar</RouterLink>
         </p>
       </form>
-    </div>
-  </div>
+  </AuthLayout>
 </template>

@@ -44,7 +44,8 @@ func (r *EventRepo) ContractorOf(ctx context.Context, eventID uuid.UUID) (uuid.U
 }
 
 func (r *EventRepo) List(ctx context.Context, contractorID, establishmentID *uuid.UUID, page shared.Page) ([]staffing.Event, int64, error) {
-	q := r.conn(ctx).Table("events e").Select("e.*").
+	// Sem Select("e.*") antes do Count: o GORM geraria COUNT("e"."*"), SQL inválido.
+	q := r.conn(ctx).Table("events e").
 		Joins("JOIN establishments es ON es.id = e.establishment_id").Where("e.deleted_at IS NULL")
 	if contractorID != nil {
 		q = q.Where("es.contractor_id = ?", *contractorID)
@@ -58,7 +59,7 @@ func (r *EventRepo) List(ctx context.Context, contractorID, establishmentID *uui
 	}
 	p := page.Normalize()
 	var out []staffing.Event
-	return out, total, q.Order("e.starts_at DESC").Limit(p.Limit).Offset(p.Offset).Find(&out).Error
+	return out, total, q.Select("e.*").Order("e.starts_at DESC").Limit(p.Limit).Offset(p.Offset).Find(&out).Error
 }
 
 // ---------- oportunidades ----------
